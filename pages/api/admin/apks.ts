@@ -1,222 +1,291 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import { requireAdminAuth } from '../../../lib/auth';
-import { getStore, saveStore, logAdminAction, ApkItem } from '../../../lib/adminStore';
+import type { NextApiRequest, NextApiResponse } from "next";
+import { requireAdmin } from "../../../lib/adminAuth";
+import { getSupabaseAdmin } from "../../../lib/supabase";
+import {
+  isSafeImageAssetUrl,
+  isValidHttpUrl,
+  safeRevalidatePaths,
+  sanitizeRichMultiline,
+  sanitizeStringArray,
+  sanitizeText,
+  toSlug,
+} from "../../../lib/validation";
+import type { AdminApkItem, ApkChangelogEntry } from "../../../lib/types";
+
+function sanitizeChangelog(input: unknown): ApkChangelogEntry[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const obj = item as Record<string, unknown>;
+      const version = sanitizeText(obj.version, 40);
+      const date = sanitizeText(obj.date, 40);
+      const notes = sanitizeRichMultiline(obj.notes, 600);
+      if (!version && !notes) return null;
+      return { version, date, notes };
+    })
+    .filter((entry): entry is ApkChangelogEntry => entry !== null)
+    .slice(0, 20);
+}
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const auth = requireAdminAuth(req, res);
-  if (!auth) return;
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
-  const store = await getStore();
-
-  if (req.method === 'GET') {
-    return res.status(200).json({
-      success: true,
-      apks: store.apks,
-      categories: (store.categories && store.categories.length > 0) ? store.categories : ['Education', 'Utility', 'Games', 'Security']
+  const admin = getSupabaseAdmin();
+  if (!admin) {
+    return res.status(503).json({
+      success: false,
+      error: "Supabase database is not configured.",
     });
   }
 
-  if (req.method === 'POST') {
-    const {
-      id, name, slug, icon, category, repo, releaseTag, directUrl,
-      downloadCount, sizeFormatted, isSuperApk, published, description,
-      tagline, rating, reviewCount, minAndroid, ageRating, features,
-      screenshots, relatedAppIds, developer, changelog
-    } = req.body || {};
+  if (req.method === "GET") {
+    const [apksRes, sourcesRes] = await Promise.all([
+      admin
+        .from("apks")
+        .select("*")
+        .order("is_featured", { ascending: false })
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false }),
+      admin.from("apk_sources").select("*"),
+    ]);
+
+    if (apksRes.error) {
+      return res.status(500).json({ success: false, error: apksRes.error.message });
+    }
+
+    const sourceMap = new Map<
+      string,
+      { download_source_url: string; github_repo_private: string }
+    >();
+    for (const s of sourcesRes.data || []) {
+      sourceMap.set(s.apk_id, {
+        download_source_url: s.download_source_url || "",
+        github_repo_private: s.github_repo_private || "",
+      });
+    }
+
+    const combined: AdminApkItem[] = (apksRes.data || []).map((apk) => {
+      const src = sourceMap.get(apk.id);
+      return {
+        ...apk,
+        screenshots: Array.isArray(apk.screenshots) ? apk.screenshots : [],
+        features: Array.isArray(apk.features) ? apk.features : [],
+        changelog: Array.isArray(apk.changelog) ? apk.changelog : [],
+        download_source_url: src?.download_source_url || "",
+        github_repo_private: src?.github_repo_private || "",
+      };
+    });
+
+    return res.status(200).json({ success: true, apks: combined });
+  }
+
+  if (req.method === "POST" || req.method === "PUT") {
+    const body = req.body || {};
+    const id = sanitizeText(body.id, 80);
+    const name = sanitizeText(body.name, 140);
+    const slug = toSlug(sanitizeText(body.slug, 100) || name, "");
+    const tagline = sanitizeText(body.tagline, 280);
+    const description = sanitizeRichMultiline(body.description, 4000);
+    const category = sanitizeText(body.category, 80) || "Utilities";
+    const version = sanitizeText(body.version, 40) || "1.0.0";
+    const sizeFormatted = sanitizeText(body.size_formatted, 40) || "15 MB";
+    const downloadCount = Math.max(0, Math.round(Number(body.download_count) || 0));
+    const iconUrl = sanitizeText(body.icon_url, 600);
+    const screenshots = sanitizeStringArray(body.screenshots, 12, 600).filter(
+      isSafeImageAssetUrl
+    );
+    const features = sanitizeStringArray(body.features, 20, 80);
+    const changelog = sanitizeChangelog(body.changelog);
+    const minAndroid = sanitizeText(body.min_android, 60) || "7.0 and up";
+    const ageRating = sanitizeText(body.age_rating, 40) || "Rated for 3+";
+    const developer = sanitizeText(body.developer, 80) || "AnshuCore";
+    const isFeatured = Boolean(body.is_featured);
+    const published = body.published !== false;
+    const sortOrder = Number.isFinite(Number(body.sort_order))
+      ? Math.round(Number(body.sort_order))
+      : 0;
+
+    const downloadSourceUrl = sanitizeText(body.download_source_url, 600);
+    const githubRepoPrivate = sanitizeText(body.github_repo_private, 200)
+      .replace(/^https?:\/\/github\.com\//i, "")
+      .replace(/^\/+|\/+$/g, "");
 
     if (!name || !slug) {
       return res.status(400).json({
         success: false,
-        error: 'Application name and slug are required.'
+        error: "Application name and URL slug are required.",
       });
     }
 
-    const cleanSlug = String(slug).toLowerCase().trim().replace(/[^a-z0-9-_]/g, '-');
-
-    // Validate icon if supplied
-    let processedIcon: string | undefined = undefined;
-    if (typeof icon === 'string') {
-      const trimmedIcon = icon.trim();
-      if (trimmedIcon === '') {
-        // Explicit removal: set safe monogram fallback
-        processedIcon = cleanSlug.substring(0, 2).toUpperCase();
-      } else if (trimmedIcon.startsWith('data:image/')) {
-        // Validate MIME type
-        const validMime = /^data:image\/(png|jpe?g|webp|svg\+xml);base64,/i.test(trimmedIcon);
-        if (!validMime) {
-          return res.status(400).json({
-            success: false,
-            error: 'Unsupported image format. Allowed formats: PNG, JPEG, WebP.'
-          });
-        }
-        if (trimmedIcon.length > 2.5 * 1024 * 1024) {
-          return res.status(400).json({
-            success: false,
-            error: 'Uploaded icon is too large. Maximum allowed size is 1.5MB.'
-          });
-        }
-        processedIcon = trimmedIcon;
-      } else if (trimmedIcon.startsWith('http://') || trimmedIcon.startsWith('https://') || trimmedIcon.startsWith('/')) {
-        processedIcon = trimmedIcon;
-      } else {
-        // Monogram or short code
-        processedIcon = trimmedIcon.slice(0, 4).toUpperCase();
-      }
+    if (iconUrl && !isSafeImageAssetUrl(iconUrl)) {
+      return res.status(400).json({
+        success: false,
+        error: "App icon must be an uploaded Storage URL or valid asset path.",
+      });
     }
 
-    if (id) {
-      // Update existing
-      const index = store.apks.findIndex(a => a.id === id);
-      if (index === -1) {
-        return res.status(404).json({ success: false, error: 'Application not found.' });
-      }
-
-      if (isSuperApk) {
-        // Clear previous super APK
-        store.apks.forEach(a => { if (a.id !== id) a.isSuperApk = false; });
-      }
-
-      const finalIcon = processedIcon !== undefined ? processedIcon : store.apks[index].icon;
-
-      store.apks[index] = {
-        ...store.apks[index],
-        name: String(name).trim(),
-        slug: cleanSlug,
-        icon: finalIcon,
-        category: category ? String(category).trim() : store.apks[index].category,
-        repo: repo !== undefined ? String(repo).trim() : store.apks[index].repo,
-        releaseTag: releaseTag !== undefined ? String(releaseTag).trim() : store.apks[index].releaseTag,
-        directUrl: directUrl !== undefined ? String(directUrl).trim() : store.apks[index].directUrl,
-        downloadCount: downloadCount !== undefined ? Number(downloadCount) : store.apks[index].downloadCount,
-        sizeFormatted: sizeFormatted !== undefined ? String(sizeFormatted).trim() : store.apks[index].sizeFormatted,
-        isSuperApk: Boolean(isSuperApk),
-        published: Boolean(published),
-        description: description !== undefined ? String(description).trim() : store.apks[index].description,
-        tagline: tagline !== undefined ? String(tagline).trim() : store.apks[index].tagline,
-        rating: rating !== undefined && rating !== null && rating !== '' ? Number(rating) : store.apks[index].rating,
-        reviewCount: reviewCount !== undefined && reviewCount !== null && reviewCount !== '' ? Number(reviewCount) : store.apks[index].reviewCount,
-        minAndroid: minAndroid !== undefined ? String(minAndroid).trim() : store.apks[index].minAndroid,
-        ageRating: ageRating !== undefined ? String(ageRating).trim() : store.apks[index].ageRating,
-        features: features !== undefined ? (Array.isArray(features) ? features.map(String).map(s => s.trim()).filter(Boolean) : String(features).split(/[\n,]+/).map(s => s.trim()).filter(Boolean)) : store.apks[index].features,
-        screenshots: screenshots !== undefined ? (Array.isArray(screenshots) ? screenshots.map(String).map(s => s.trim()).filter(Boolean) : String(screenshots).split(/[\n,]+/).map(s => s.trim()).filter(Boolean)) : store.apks[index].screenshots,
-        relatedAppIds: relatedAppIds !== undefined ? (Array.isArray(relatedAppIds) ? relatedAppIds : String(relatedAppIds).split(/[\n,]+/).map(s => s.trim()).filter(Boolean)) : store.apks[index].relatedAppIds,
-        developer: developer !== undefined ? String(developer).trim() : store.apks[index].developer,
-        changelog: Array.isArray(changelog) ? changelog : store.apks[index].changelog,
-        updatedAt: new Date().toISOString().substring(0, 10)
-      };
-
-      await saveStore(store);
-      await logAdminAction(
-        auth.user.username,
-        'UPDATE_APK',
-        cleanSlug,
-        `Updated details and icon for application "${name}" (published: ${published})`
-      );
-
-      return res.status(200).json({
-        success: true,
-        apk: store.apks[index]
+    if (
+      downloadSourceUrl &&
+      downloadSourceUrl !== "AUTO_GITHUB" &&
+      !isValidHttpUrl(downloadSourceUrl)
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Download source must be AUTO_GITHUB or a valid http(s) URL.",
       });
+    }
+
+    if (downloadSourceUrl === "AUTO_GITHUB" && !githubRepoPrivate) {
+      return res.status(400).json({
+        success: false,
+        error: "Private release repo (owner/repo) is required when using AUTO_GITHUB.",
+      });
+    }
+
+    const apkPayload = {
+      name,
+      slug,
+      tagline,
+      description,
+      category,
+      version,
+      size_formatted: sizeFormatted,
+      download_count: downloadCount,
+      icon_url: iconUrl,
+      screenshots,
+      features,
+      changelog,
+      min_android: minAndroid,
+      age_rating: ageRating,
+      developer,
+      is_featured: isFeatured,
+      published,
+      sort_order: sortOrder,
+      updated_at: new Date().toISOString(),
+    };
+
+    let savedApk: { id: string; slug: string } & Record<string, unknown>;
+    let previousSlug = "";
+
+    if (req.method === "PUT" || id) {
+      if (!id) {
+        return res.status(400).json({
+          success: false,
+          error: "Application ID is required for update.",
+        });
+      }
+
+      const { data: existing } = await admin
+        .from("apks")
+        .select("slug")
+        .eq("id", id)
+        .maybeSingle();
+      previousSlug = existing?.slug || "";
+
+      if (isFeatured) {
+        await admin.from("apks").update({ is_featured: false }).neq("id", id);
+      }
+
+      const { data, error } = await admin
+        .from("apks")
+        .update(apkPayload)
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      if (error || !data) {
+        return res.status(400).json({
+          success: false,
+          error: error?.message || "Failed to update application.",
+        });
+      }
+      savedApk = data;
     } else {
-      // Create new
-      if (store.apks.some(a => a.slug === cleanSlug)) {
-        return res.status(400).json({ success: false, error: 'An application with this slug already exists.' });
+      if (isFeatured) {
+        await admin.from("apks").update({ is_featured: false }).neq("slug", slug);
       }
 
-      if (isSuperApk) {
-        store.apks.forEach(a => (a.isSuperApk = false));
+      const { data, error } = await admin
+        .from("apks")
+        .insert(apkPayload)
+        .select("*")
+        .single();
+
+      if (error || !data) {
+        return res.status(400).json({
+          success: false,
+          error: error?.message || "Failed to create application.",
+        });
       }
-
-      const newApk: ApkItem = {
-        id: `apk-${Date.now()}`,
-        name: String(name).trim(),
-        slug: cleanSlug,
-        icon: processedIcon || cleanSlug.substring(0, 2).toUpperCase(),
-        category: category ? String(category).trim() : 'Utility',
-        repo: repo ? String(repo).trim() : '',
-        releaseTag: releaseTag ? String(releaseTag).trim() : 'v1.0.0',
-        directUrl: directUrl ? String(directUrl).trim() : '#',
-        downloadCount: Number(downloadCount) || 0,
-        sizeFormatted: sizeFormatted ? String(sizeFormatted).trim() : '20.0 MB',
-        isSuperApk: Boolean(isSuperApk),
-        published: published !== undefined ? Boolean(published) : true,
-        description: description ? String(description).trim() : '',
-        tagline: tagline ? String(tagline).trim() : '',
-        rating: rating !== undefined && rating !== null && rating !== '' ? Number(rating) : undefined,
-        reviewCount: reviewCount !== undefined && reviewCount !== null && reviewCount !== '' ? Number(reviewCount) : undefined,
-        minAndroid: minAndroid ? String(minAndroid).trim() : '7.0 and up',
-        ageRating: ageRating ? String(ageRating).trim() : 'Rated for 3+',
-        features: features !== undefined ? (Array.isArray(features) ? features.map(String).map(s => s.trim()).filter(Boolean) : String(features).split(/[\n,]+/).map(s => s.trim()).filter(Boolean)) : [],
-        screenshots: screenshots !== undefined ? (Array.isArray(screenshots) ? screenshots.map(String).map(s => s.trim()).filter(Boolean) : String(screenshots).split(/[\n,]+/).map(s => s.trim()).filter(Boolean)) : [],
-        relatedAppIds: relatedAppIds !== undefined ? (Array.isArray(relatedAppIds) ? relatedAppIds : String(relatedAppIds).split(/[\n,]+/).map(s => s.trim()).filter(Boolean)) : [],
-        developer: developer ? String(developer).trim() : 'AnshuCore',
-        changelog: Array.isArray(changelog) ? changelog : [],
-        updatedAt: new Date().toISOString().substring(0, 10)
-      };
-
-      store.apks.push(newApk);
-      await saveStore(store);
-      await logAdminAction(
-        auth.user.username,
-        'CREATE_APK',
-        cleanSlug,
-        `Created new application record "${name}" with icon.`
-      );
-      await logAdminAction(
-        auth.user.username,
-        'CREATE_APK',
-        cleanSlug,
-        `Created new application "${name}" (Category: ${newApk.category})`
-      );
-
-      return res.status(201).json({
-        success: true,
-        apk: newApk
-      });
-    }
-  }
-
-  if (req.method === 'DELETE') {
-    const { id } = req.query;
-    if (!id) {
-      return res.status(400).json({ success: false, error: 'Application ID is required.' });
+      savedApk = data;
     }
 
-    const index = store.apks.findIndex(a => a.id === id);
-    if (index === -1) {
-      return res.status(404).json({ success: false, error: 'Application not found.' });
-    }
-
-    const removed = store.apks.splice(index, 1)[0];
-    if (removed.isSuperApk && store.apks.length > 0) {
-      const nextSuper = store.apks.find(a => a.published) || store.apks[0];
-      if (nextSuper) nextSuper.isSuperApk = true;
-    }
-
-    await saveStore(store);
-    await logAdminAction(
-      auth.user.username,
-      'DELETE_APK',
-      removed.slug,
-      `Permanently removed application "${removed.name}"`
+    const { error: srcErr } = await admin.from("apk_sources").upsert(
+      {
+        apk_id: savedApk.id,
+        download_source_url: downloadSourceUrl,
+        github_repo_private: githubRepoPrivate,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "apk_id" }
     );
 
-    return res.status(200).json({
+    if (srcErr) {
+      return res.status(500).json({
+        success: false,
+        error: srcErr.message || "Saved APK metadata, but failed saving private download source.",
+      });
+    }
+
+    await safeRevalidatePaths(res, [
+      "/",
+      "/apps",
+      `/apps/${savedApk.slug}`,
+      ...(previousSlug && previousSlug !== savedApk.slug
+        ? [`/apps/${previousSlug}`]
+        : []),
+    ]);
+
+    return res.status(req.method === "POST" && !id ? 201 : 200).json({
       success: true,
-      message: `Application "${removed.name}" removed successfully.`,
-      apks: store.apks
+      apk: {
+        ...savedApk,
+        download_source_url: downloadSourceUrl,
+        github_repo_private: githubRepoPrivate,
+      },
     });
   }
 
-  res.setHeader('Allow', ['GET', 'POST', 'DELETE']);
-  return res.status(405).json({ success: false, error: 'Method Not Allowed' });
-}
-
-export const config = {
-  api: {
-    bodyParser: {
-      sizeLimit: '4mb'
+  if (req.method === "DELETE") {
+    const id = sanitizeText(
+      Array.isArray(req.query.id) ? req.query.id[0] : req.query.id || req.body?.id,
+      80
+    );
+    if (!id) {
+      return res.status(400).json({ success: false, error: "Application ID is required." });
     }
-  }
-};
 
+    const { data: existing } = await admin
+      .from("apks")
+      .select("slug")
+      .eq("id", id)
+      .maybeSingle();
+
+    const { error } = await admin.from("apks").delete().eq("id", id);
+    if (error) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+
+    await safeRevalidatePaths(res, [
+      "/",
+      "/apps",
+      ...(existing?.slug ? [`/apps/${existing.slug}`] : []),
+    ]);
+    return res.status(200).json({ success: true, deletedId: id });
+  }
+
+  res.setHeader("Allow", ["GET", "POST", "PUT", "DELETE"]);
+  return res.status(405).json({ success: false, error: "Method Not Allowed" });
+}

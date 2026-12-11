@@ -1,89 +1,102 @@
-import type { NextApiRequest, NextApiResponse } from 'next';
-import { requireAdminAuth } from '../../../lib/auth';
-import { getStore, saveStore, logAdminAction } from '../../../lib/adminStore';
+import type { NextApiRequest, NextApiResponse } from "next";
+import { requireAdmin } from "../../../lib/adminAuth";
+import { getSupabaseAdmin } from "../../../lib/supabase";
+import { DEFAULT_SETTINGS, getPublicSettingsOnly } from "../../../lib/publicData";
+import { safeRevalidatePaths, sanitizeText } from "../../../lib/validation";
+import type { SiteSettingsKey } from "../../../lib/types";
+
+const ALLOWED_KEYS: SiteSettingsKey[] = [
+  "layout_config",
+  "navigation",
+  "hero",
+  "services",
+  "mainpuri_seo",
+  "quote_builder",
+  "about",
+  "apk_categories",
+  "profile",
+  "seo_legal",
+];
+
+const ALL_PUBLIC_ROUTES = [
+  "/",
+  "/projects",
+  "/apps",
+  "/website-developer-in-mainpuri",
+  "/about",
+  "/contact",
+  "/support",
+  "/privacy",
+  "/terms",
+];
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const auth = requireAdminAuth(req, res);
-  if (!auth) return;
+  const session = await requireAdmin(req, res);
+  if (!session) return;
 
-  const store = await getStore();
+  if (req.method === "GET") {
+    const settings = await getPublicSettingsOnly();
+    return res.status(200).json({ success: true, settings });
+  }
 
-  if (req.method === 'GET') {
-    const { action } = req.query;
-
-    if (action === 'backup') {
-      // Export full clean JSON backup
-      res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename=anshucore-backup-${Date.now()}.json`);
-      return res.status(200).send(JSON.stringify(store, null, 2));
+  if (req.method === "POST") {
+    const admin = getSupabaseAdmin();
+    if (!admin) {
+      return res.status(503).json({
+        success: false,
+        error: "Supabase database is not configured.",
+      });
     }
 
+    const key = sanitizeText(req.body?.key, 50) as SiteSettingsKey;
+    const value = req.body?.value;
+
+    if (!ALLOWED_KEYS.includes(key)) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid settings key. Allowed keys: ${ALLOWED_KEYS.join(", ")}.`,
+      });
+    }
+
+    if (!value || typeof value !== "object") {
+      return res.status(400).json({
+        success: false,
+        error: "Valid settings JSON object is required.",
+      });
+    }
+
+    const { error } = await admin.from("site_settings").upsert(
+      {
+        key,
+        value,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" }
+    );
+
+    if (error) {
+      return res.status(400).json({ success: false, error: error.message });
+    }
+
+    let extraPaths: string[] = [];
+    if (key === "profile" || key === "seo_legal" || key === "navigation") {
+      const { data: apkSlugs } = await admin
+        .from("apks")
+        .select("slug")
+        .eq("published", true);
+      extraPaths = (apkSlugs || []).map((a) => `/apps/${a.slug}`);
+    }
+
+    await safeRevalidatePaths(res, [...ALL_PUBLIC_ROUTES, ...extraPaths]);
+
+    const updatedBundle = await getPublicSettingsOnly();
     return res.status(200).json({
       success: true,
-      settings: store.settings,
-      auditLogs: store.auditLogs
+      key,
+      settings: updatedBundle || DEFAULT_SETTINGS,
     });
   }
 
-  if (req.method === 'POST') {
-    const { action, settings, backupPayload } = req.body || {};
-
-    // 1. Update settings
-    if (action === 'update_settings' && settings) {
-      store.settings = {
-        ...store.settings,
-        ...settings
-      };
-      await saveStore(store);
-
-      await logAdminAction(
-        auth.user.username,
-        'UPDATE_SETTINGS',
-        'System Configuration',
-        'Admin settings updated'
-      );
-
-      return res.status(200).json({
-        success: true,
-        message: 'Settings updated successfully.',
-        settings: store.settings
-      });
-    }
-
-    // 2. Restore from backup payload safely
-    if (action === 'restore_backup' && backupPayload) {
-      if (!backupPayload.enquiries || !backupPayload.apks || !backupPayload.libraries) {
-        return res.status(400).json({
-          success: false,
-          error: 'Invalid backup structure. Required keys missing.'
-        });
-      }
-
-      store.enquiries = backupPayload.enquiries;
-      store.apks = backupPayload.apks;
-      store.libraries = backupPayload.libraries;
-      if (backupPayload.invoices) store.invoices = backupPayload.invoices;
-      if (backupPayload.payments) store.payments = backupPayload.payments;
-      if (backupPayload.websiteContent) store.websiteContent = backupPayload.websiteContent;
-      if (backupPayload.settings) store.settings = backupPayload.settings;
-
-      await saveStore(store);
-      await logAdminAction(
-        auth.user.username,
-        'RESTORE_BACKUP',
-        'System Database',
-        'Restored database from uploaded JSON backup payload.'
-      );
-
-      return res.status(200).json({
-        success: true,
-        message: 'System restored from backup successfully.'
-      });
-    }
-
-    return res.status(400).json({ success: false, error: 'Valid action required.' });
-  }
-
-  res.setHeader('Allow', ['GET', 'POST']);
-  return res.status(405).json({ success: false, error: 'Method Not Allowed' });
+  res.setHeader("Allow", ["GET", "POST"]);
+  return res.status(405).json({ success: false, error: "Method Not Allowed" });
 }

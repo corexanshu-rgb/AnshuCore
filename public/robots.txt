@@ -1,7 +1,7 @@
 User-agent: *
 Allow: /
-Disallow: /admin
-Disallow: /admin/
+Disallow: /hackertrac
+Disallow: /hackertrac/
 Disallow: /api/admin/
 Disallow: /api/
 
