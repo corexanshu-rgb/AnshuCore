@@ -452,6 +452,25 @@ function sanitizeSocialRecord(raw: unknown): ProfileSettings["social"] {
   };
 }
 
+function asString(val: unknown, fallback = ""): string {
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  if (val && typeof val === "object") {
+    const obj = val as Record<string, unknown>;
+    for (const k of ["label", "title", "name", "text", "value", "question", "answer"]) {
+      if (typeof obj[k] === "string" && (obj[k] as string).trim()) {
+        return obj[k] as string;
+      }
+    }
+  }
+  return fallback;
+}
+
+function toStringList(arr: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(arr)) return fallback;
+  return arr.map((item) => asString(item).trim()).filter(Boolean);
+}
+
 function cloneDefaultSettings(): SiteSettingsBundle {
   return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as SiteSettingsBundle;
 }
@@ -469,99 +488,294 @@ export function mergeSettingsRows(
     switch (row.key) {
       case "layout_config":
         merged.layout_config = {
-          ...merged.layout_config,
-          ...val,
-          sections: Array.isArray(val.sections)
-            ? (val.sections as LayoutConfigSettings["sections"])
-            : merged.layout_config.sections,
+          hideEmptySections:
+            typeof val.hideEmptySections === "boolean"
+              ? val.hideEmptySections
+              : merged.layout_config.hideEmptySections,
+          ribbon3dEnabled:
+            typeof val.ribbon3dEnabled === "boolean"
+              ? val.ribbon3dEnabled
+              : merged.layout_config.ribbon3dEnabled,
+          hero3dSlabEnabled:
+            typeof val.hero3dSlabEnabled === "boolean"
+              ? val.hero3dSlabEnabled
+              : merged.layout_config.hero3dSlabEnabled,
+          sections:
+            Array.isArray(val.sections) && val.sections.length > 0
+              ? val.sections
+                  .filter(
+                    (s): s is Record<string, unknown> =>
+                      Boolean(s && typeof s === "object")
+                  )
+                  .map((s, idx) => ({
+                    id: asString(
+                      s.id,
+                      "hero"
+                    ) as LayoutConfigSettings["sections"][number]["id"],
+                    label: asString(s.label, asString(s.id, `Section ${idx + 1}`)),
+                    enabled: typeof s.enabled === "boolean" ? s.enabled : true,
+                    order: typeof s.order === "number" ? s.order : idx + 1,
+                    variant: asString(
+                      s.variant,
+                      "default"
+                    ) as LayoutConfigSettings["sections"][number]["variant"],
+                  }))
+              : merged.layout_config.sections,
         };
         break;
       case "navigation":
         merged.navigation = {
-          ...merged.navigation,
-          ...val,
+          ctaLabel: asString(val.ctaLabel, merged.navigation.ctaLabel),
+          ctaHref: asString(val.ctaHref, merged.navigation.ctaHref),
           links: Array.isArray(val.links)
-            ? (val.links as NavigationSettings["links"])
+            ? val.links
+                .filter(
+                  (l): l is Record<string, unknown> =>
+                    Boolean(l && typeof l === "object")
+                )
+                .map((l, idx) => ({
+                  id: asString(l.id, `nav-${idx + 1}`),
+                  label: asString(l.label, "Link"),
+                  mobileLabel: asString(l.mobileLabel, ""),
+                  href: asString(l.href, "/"),
+                  icon: asString(
+                    l.icon,
+                    "Globe"
+                  ) as NavigationSettings["links"][number]["icon"],
+                  order: typeof l.order === "number" ? l.order : idx + 1,
+                  enabled: typeof l.enabled === "boolean" ? l.enabled : true,
+                  showInDesktopNav:
+                    typeof l.showInDesktopNav === "boolean"
+                      ? l.showInDesktopNav
+                      : true,
+                  showInMobileDock: Boolean(l.showInMobileDock),
+                }))
             : merged.navigation.links,
         };
         break;
       case "hero":
-        merged.hero = { ...merged.hero, ...val } as HeroSettings;
+        merged.hero = {
+          availabilityText: asString(val.availabilityText, merged.hero.availabilityText),
+          showAvailabilityDot:
+            typeof val.showAvailabilityDot === "boolean"
+              ? val.showAvailabilityDot
+              : merged.hero.showAvailabilityDot,
+          headline: asString(val.headline, merged.hero.headline),
+          highlightText: asString(val.highlightText, merged.hero.highlightText),
+          subheadline: asString(val.subheadline, merged.hero.subheadline),
+          primaryCtaLabel: asString(val.primaryCtaLabel, merged.hero.primaryCtaLabel),
+          primaryCtaHref: asString(val.primaryCtaHref, merged.hero.primaryCtaHref),
+          secondaryCtaLabel: asString(val.secondaryCtaLabel, merged.hero.secondaryCtaLabel),
+          secondaryCtaHref: asString(val.secondaryCtaHref, merged.hero.secondaryCtaHref),
+          trustLine: asString(val.trustLine, merged.hero.trustLine),
+          threeModeOneLabel: asString(val.threeModeOneLabel, merged.hero.threeModeOneLabel),
+          threeModeTwoLabel: asString(val.threeModeTwoLabel, merged.hero.threeModeTwoLabel),
+          desktopPreviewUrl: asString(val.desktopPreviewUrl, merged.hero.desktopPreviewUrl),
+          mobilePreviewUrl: asString(val.mobilePreviewUrl, merged.hero.mobilePreviewUrl),
+          previewMode: val.previewMode === "image" ? "image" : "live",
+          previewFallbackImage: asString(
+            val.previewFallbackImage,
+            merged.hero.previewFallbackImage
+          ),
+          websitesEyebrow: asString(val.websitesEyebrow, merged.hero.websitesEyebrow),
+          websitesTitle: asString(val.websitesTitle, merged.hero.websitesTitle),
+          websitesSubtitle: asString(val.websitesSubtitle, merged.hero.websitesSubtitle),
+          apksEyebrow: asString(val.apksEyebrow, merged.hero.apksEyebrow),
+          apksTitle: asString(val.apksTitle, merged.hero.apksTitle),
+          apksSubtitle: asString(val.apksSubtitle, merged.hero.apksSubtitle),
+          servicesEyebrow: asString(val.servicesEyebrow, merged.hero.servicesEyebrow),
+          servicesTitle: asString(val.servicesTitle, merged.hero.servicesTitle),
+          servicesSubtitle: asString(val.servicesSubtitle, merged.hero.servicesSubtitle),
+          reviewsEyebrow: asString(val.reviewsEyebrow, merged.hero.reviewsEyebrow),
+          reviewsTitle: asString(val.reviewsTitle, merged.hero.reviewsTitle),
+          visitLiveLabel: asString(val.visitLiveLabel, merged.hero.visitLiveLabel),
+          buildSimilarLabel: asString(val.buildSimilarLabel, merged.hero.buildSimilarLabel),
+          downloadApkLabel: asString(val.downloadApkLabel, merged.hero.downloadApkLabel),
+          detailsLabel: asString(val.detailsLabel, merged.hero.detailsLabel),
+        };
         break;
       case "services":
         merged.services = {
           items: Array.isArray(val.items)
-            ? (val.items as ServicesSettings["items"])
+            ? val.items
+                .filter(
+                  (s): s is Record<string, unknown> =>
+                    Boolean(s && typeof s === "object")
+                )
+                .map((s, idx) => ({
+                  id: asString(s.id, `srv-${idx + 1}`),
+                  icon: asString(
+                    s.icon,
+                    "Globe"
+                  ) as ServicesSettings["items"][number]["icon"],
+                  accent: asString(
+                    s.accent,
+                    "blue"
+                  ) as ServicesSettings["items"][number]["accent"],
+                  badge: asString(s.badge, "Service"),
+                  title: asString(s.title, "Custom Software"),
+                  description: asString(s.description, ""),
+                  deliverables: toStringList(s.deliverables, []),
+                }))
             : merged.services.items,
         };
         break;
       case "mainpuri_seo":
         merged.mainpuri_seo = {
-          ...merged.mainpuri_seo,
-          ...val,
-          trustBadges: Array.isArray(val.trustBadges)
-            ? (val.trustBadges as string[])
-            : merged.mainpuri_seo.trustBadges,
-          areas: Array.isArray(val.areas)
-            ? (val.areas as string[])
-            : merged.mainpuri_seo.areas,
+          eyebrow: asString(val.eyebrow, merged.mainpuri_seo.eyebrow),
+          headline: asString(val.headline, merged.mainpuri_seo.headline),
+          subheadline: asString(val.subheadline, merged.mainpuri_seo.subheadline),
+          homeTitle: asString(val.homeTitle, merged.mainpuri_seo.homeTitle),
+          homeDescription: asString(val.homeDescription, merged.mainpuri_seo.homeDescription),
+          homeCtaLabel: asString(val.homeCtaLabel, merged.mainpuri_seo.homeCtaLabel),
+          trustBadges: toStringList(val.trustBadges, merged.mainpuri_seo.trustBadges),
+          areasTitle: asString(val.areasTitle, merged.mainpuri_seo.areasTitle),
+          areas: toStringList(val.areas, merged.mainpuri_seo.areas),
           reasons: Array.isArray(val.reasons)
-            ? (val.reasons as MainpuriSeoSettings["reasons"])
+            ? val.reasons
+                .filter(
+                  (r): r is Record<string, unknown> =>
+                    Boolean(r && typeof r === "object")
+                )
+                .map((r, idx) => ({
+                  id: asString(r.id, `reason-${idx + 1}`),
+                  title: asString(r.title, ""),
+                  description: asString(r.description, ""),
+                }))
             : merged.mainpuri_seo.reasons,
           faqs: Array.isArray(val.faqs)
-            ? (val.faqs as MainpuriSeoSettings["faqs"])
+            ? val.faqs
+                .filter(
+                  (f): f is Record<string, unknown> =>
+                    Boolean(f && typeof f === "object")
+                )
+                .map((f, idx) => ({
+                  id: asString(f.id, `faq-${idx + 1}`),
+                  question: asString(f.question, ""),
+                  answer: asString(f.answer, ""),
+                }))
             : merged.mainpuri_seo.faqs,
+          metaTitle: asString(val.metaTitle, merged.mainpuri_seo.metaTitle),
+          metaDescription: asString(val.metaDescription, merged.mainpuri_seo.metaDescription),
         };
         break;
       case "quote_builder":
         merged.quote_builder = {
-          ...merged.quote_builder,
-          ...val,
-          serviceChips: Array.isArray(val.serviceChips)
-            ? (val.serviceChips as string[])
-            : merged.quote_builder.serviceChips,
-          timelineChips: Array.isArray(val.timelineChips)
-            ? (val.timelineChips as string[])
-            : merged.quote_builder.timelineChips,
-          budgetChips: Array.isArray(val.budgetChips)
-            ? (val.budgetChips as string[])
-            : merged.quote_builder.budgetChips,
+          eyebrow: asString(val.eyebrow, merged.quote_builder.eyebrow),
+          title: asString(val.title, merged.quote_builder.title),
+          subtitle: asString(val.subtitle, merged.quote_builder.subtitle),
+          serviceChips: toStringList(val.serviceChips, merged.quote_builder.serviceChips),
+          timelineChips: toStringList(val.timelineChips, merged.quote_builder.timelineChips),
+          budgetChips: toStringList(val.budgetChips, merged.quote_builder.budgetChips),
+          submitLabel: asString(val.submitLabel, merged.quote_builder.submitLabel),
+          enableWhatsappButton:
+            typeof val.enableWhatsappButton === "boolean"
+              ? val.enableWhatsappButton
+              : merged.quote_builder.enableWhatsappButton,
+          whatsappButtonLabel: asString(
+            val.whatsappButtonLabel,
+            merged.quote_builder.whatsappButtonLabel
+          ),
         };
         break;
       case "about":
         merged.about = {
-          ...merged.about,
-          ...val,
-          whatIDo: Array.isArray(val.whatIDo)
-            ? (val.whatIDo as string[])
-            : merged.about.whatIDo,
+          eyebrow: asString(val.eyebrow, merged.about.eyebrow),
+          headline: asString(val.headline, merged.about.headline),
+          subheadline: asString(val.subheadline, merged.about.subheadline),
+          bio: asString(val.bio, merged.about.bio),
+          vision: asString(val.vision, merged.about.vision),
+          whatIDo: toStringList(val.whatIDo, merged.about.whatIDo),
+          whyChoose: asString(val.whyChoose, merged.about.whyChoose),
           processSteps: Array.isArray(val.processSteps)
-            ? (val.processSteps as AboutSettings["processSteps"])
+            ? val.processSteps
+                .filter(
+                  (p): p is Record<string, unknown> =>
+                    Boolean(p && typeof p === "object")
+                )
+                .map((p, idx) => ({
+                  number: asString(p.number, String(idx + 1).padStart(2, "0")),
+                  title: asString(p.title, ""),
+                  description: asString(p.description, ""),
+                }))
             : merged.about.processSteps,
         };
         break;
       case "apk_categories":
         merged.apk_categories = {
-          categories: Array.isArray(val.categories)
-            ? (val.categories as string[])
-            : merged.apk_categories.categories,
+          categories: toStringList(val.categories, merged.apk_categories.categories),
         };
         break;
       case "profile":
         merged.profile = {
-          ...merged.profile,
-          ...val,
+          brandName: asString(val.brandName, merged.profile.brandName),
+          founderName: asString(val.founderName, merged.profile.founderName),
+          roleTitle: asString(val.roleTitle, merged.profile.roleTitle),
+          tagline: asString(val.tagline, merged.profile.tagline),
+          footerBio: asString(val.footerBio, merged.profile.footerBio),
+          email: asString(val.email, merged.profile.email),
+          phone: asString(val.phone, merged.profile.phone),
+          whatsappNumber: asString(val.whatsappNumber, merged.profile.whatsappNumber),
+          whatsappDefaultMessage: asString(
+            val.whatsappDefaultMessage,
+            merged.profile.whatsappDefaultMessage
+          ),
+          showFloatingWhatsapp:
+            typeof val.showFloatingWhatsapp === "boolean"
+              ? val.showFloatingWhatsapp
+              : merged.profile.showFloatingWhatsapp,
+          showFloatingSupport:
+            typeof val.showFloatingSupport === "boolean"
+              ? val.showFloatingSupport
+              : merged.profile.showFloatingSupport,
+          supportDrawerTitle: asString(
+            val.supportDrawerTitle,
+            merged.profile.supportDrawerTitle
+          ),
+          supportDrawerSubtitle: asString(
+            val.supportDrawerSubtitle,
+            merged.profile.supportDrawerSubtitle
+          ),
+          location: asString(val.location, merged.profile.location),
+          workingHours: asString(val.workingHours, merged.profile.workingHours),
+          copyrightText: asString(val.copyrightText, merged.profile.copyrightText),
           social: sanitizeSocialRecord(val.social ?? merged.profile.social),
-        } as ProfileSettings;
+        };
         break;
       case "seo_legal":
         merged.seo_legal = {
-          ...merged.seo_legal,
-          ...val,
+          siteTitle: asString(val.siteTitle, merged.seo_legal.siteTitle),
+          metaDescription: asString(val.metaDescription, merged.seo_legal.metaDescription),
+          keywords: asString(val.keywords, merged.seo_legal.keywords),
+          canonicalBase: asString(val.canonicalBase, merged.seo_legal.canonicalBase),
+          ogImage: asString(val.ogImage, merged.seo_legal.ogImage),
+          googleSiteVerification: asString(
+            val.googleSiteVerification,
+            merged.seo_legal.googleSiteVerification
+          ),
           supportFaqs: Array.isArray(val.supportFaqs)
-            ? (val.supportFaqs as SeoLegalSettings["supportFaqs"])
+            ? val.supportFaqs
+                .filter(
+                  (f): f is Record<string, unknown> =>
+                    Boolean(f && typeof f === "object")
+                )
+                .map((f, idx) => ({
+                  id: asString(f.id, `sup-${idx + 1}`),
+                  question: asString(f.question, ""),
+                  answer: asString(f.answer, ""),
+                }))
             : merged.seo_legal.supportFaqs,
-        } as SeoLegalSettings;
+          privacyLastUpdated: asString(
+            val.privacyLastUpdated,
+            merged.seo_legal.privacyLastUpdated
+          ),
+          privacyContent: asString(val.privacyContent, merged.seo_legal.privacyContent),
+          termsLastUpdated: asString(
+            val.termsLastUpdated,
+            merged.seo_legal.termsLastUpdated
+          ),
+          termsContent: asString(val.termsContent, merged.seo_legal.termsContent),
+        };
         break;
       default:
         break;
@@ -621,12 +835,29 @@ export async function getPublicSiteData(): Promise<PublicSitePayload> {
       ? []
       : (projectsRes.data || []).map((p) => ({
           ...p,
-          highlights: Array.isArray(p.highlights) ? p.highlights : [],
-          tech_stack: Array.isArray(p.tech_stack) ? p.tech_stack : [],
-          gallery_urls: Array.isArray(p.gallery_urls) ? p.gallery_urls : [],
+          title: asString(p.title),
+          slug: asString(p.slug),
+          category: asString(p.category, "Web Platform"),
+          year: asString(p.year, "2026"),
+          summary: asString(p.summary),
+          thumbnail_url: asString(p.thumbnail_url),
+          live_url: asString(p.live_url),
+          highlights: toStringList(p.highlights, []),
+          tech_stack: toStringList(p.tech_stack, []),
+          gallery_urls: toStringList(p.gallery_urls, []),
         }));
 
-    const reviews: Review[] = reviewsRes.error ? [] : reviewsRes.data || [];
+    const reviews: Review[] = reviewsRes.error
+      ? []
+      : (reviewsRes.data || []).map((r) => ({
+          ...r,
+          id: asString(r.id),
+          apk_slug: asString(r.apk_slug),
+          apk_name: asString(r.apk_name),
+          user_name: asString(r.user_name, "Verified User"),
+          comment: asString(r.comment),
+          rating: Number(r.rating) || 5,
+        }));
 
     const rawApks = apksRes.error ? [] : apksRes.data || [];
     const apks: ApkItem[] = rawApks.map((a) => {
@@ -642,9 +873,31 @@ export async function getPublicSiteData(): Promise<PublicSitePayload> {
           : null;
       return {
         ...a,
-        screenshots: Array.isArray(a.screenshots) ? a.screenshots : [],
-        features: Array.isArray(a.features) ? a.features : [],
-        changelog: Array.isArray(a.changelog) ? a.changelog : [],
+        name: asString(a.name),
+        slug: asString(a.slug),
+        tagline: asString(a.tagline),
+        description: asString(a.description),
+        category: asString(a.category, "Utilities"),
+        version: asString(a.version, "1.0.0"),
+        size_formatted: asString(a.size_formatted, "15 MB"),
+        icon_url: asString(a.icon_url),
+        min_android: asString(a.min_android, "7.0 and up"),
+        age_rating: asString(a.age_rating, "Rated for 3+"),
+        developer: asString(a.developer, "AnshuCore"),
+        screenshots: toStringList(a.screenshots, []),
+        features: toStringList(a.features, []),
+        changelog: Array.isArray(a.changelog)
+          ? a.changelog
+              .filter(
+                (c): c is Record<string, unknown> =>
+                  Boolean(c && typeof c === "object")
+              )
+              .map((c) => ({
+                version: asString(c.version),
+                date: asString(c.date),
+                notes: asString(c.notes),
+              }))
+          : [],
         rating,
         review_count: appReviews.length,
       };
