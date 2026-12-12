@@ -79,7 +79,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     let extraPaths: string[] = [];
-    if (key === "profile" || key === "seo_legal" || key === "navigation") {
+    if (
+      key === "hero" ||
+      key === "profile" ||
+      key === "seo_legal" ||
+      key === "navigation"
+    ) {
       const { data: apkSlugs } = await admin
         .from("apks")
         .select("slug")

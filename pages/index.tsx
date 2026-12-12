@@ -132,6 +132,9 @@ export default function HomePage({ data }: HomePageProps) {
   const [selectedTimeline, setSelectedTimeline] = useState<string>(
     quote_builder.timelineChips[0] || ""
   );
+  const [selectedBudget, setSelectedBudget] = useState<string>(
+    quote_builder.budgetChips?.[0] || ""
+  );
   const [quoteName, setQuoteName] = useState("");
   const [quotePhone, setQuotePhone] = useState("");
   const [quoteEmail, setQuoteEmail] = useState("");
@@ -170,10 +173,10 @@ export default function HomePage({ data }: HomePageProps) {
   const scopeMessage = `Hi ${profile.founderName}, here is my project scope:\nServices: ${
     selectedServices.join(", ") || "Custom Project"
   }\nTimeline: ${selectedTimeline || "Flexible"}${
-    quoteName ? `\nName: ${quoteName}` : ""
-  }${quotePhone ? `\nPhone: ${quotePhone}` : ""}${
-    quoteNotes ? `\nNotes: ${quoteNotes}` : ""
-  }`;
+    selectedBudget ? `\nScope Tier: ${selectedBudget}` : ""
+  }${quoteName ? `\nName: ${quoteName}` : ""}${
+    quotePhone ? `\nPhone: ${quotePhone}` : ""
+  }${quoteNotes ? `\nNotes: ${quoteNotes}` : ""}`;
   const waScopeHref = waDigits
     ? `https://wa.me/${waDigits}?text=${encodeURIComponent(scopeMessage)}`
     : "/contact";
@@ -199,13 +202,13 @@ export default function HomePage({ data }: HomePageProps) {
           email: quoteEmail.trim(),
           phone: quotePhone.trim(),
           service: selectedServices.join(", ") || "Custom Scope",
-          timeline: selectedTimeline,
+          timeline: [selectedTimeline, selectedBudget].filter(Boolean).join(" • "),
           subject: "Homepage Project Quote Builder",
           message:
             quoteNotes.trim() ||
             `Requested scope: ${selectedServices.join(", ") || "Custom"} (${
               selectedTimeline || "Flexible timeline"
-            })`,
+            }${selectedBudget ? ` — ${selectedBudget}` : ""})`,
         }),
       });
       const json = await res.json();
@@ -245,7 +248,7 @@ export default function HomePage({ data }: HomePageProps) {
                 className="lg:col-span-6 space-y-6"
               >
                 {hero.availabilityText && (
-                  <div className="inline-flex items-center gap-2 rounded-full border border-emeraldTag/20 bg-sage/90 px-3.5 py-1.5 text-xs font-semibold text-navy shadow-ceramic backdrop-blur-md">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-emeraldTag/20 bg-sage/95 px-3.5 py-1.5 text-xs font-semibold text-navy shadow-ceramic">
                     {hero.showAvailabilityDot && (
                       <span className="relative flex h-2.5 w-2.5">
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emeraldTag-live opacity-60" />
@@ -442,7 +445,7 @@ export default function HomePage({ data }: HomePageProps) {
                 asymmetric && spotlightApk ? (
                   <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
                     {/* Left 50%: Large Frosted Featured APK Card (ZERO star ratings) */}
-                    <article className="lg:col-span-6 rounded-3xl bg-ceramic/78 backdrop-blur-xl border border-ceramic/75 ring-1 ring-navy/10 shadow-ceramicLg p-7 flex flex-col justify-between">
+                    <article className="lg:col-span-6 rounded-3xl bg-ceramic/86 backdrop-blur-md border border-ceramic/80 ring-1 ring-navy/10 shadow-ceramicLg p-7 flex flex-col justify-between">
                       <div>
                         <div className="flex items-center gap-4">
                           <Link href={`/apps/${spotlightApk.slug}`} className="shrink-0">
@@ -513,7 +516,7 @@ export default function HomePage({ data }: HomePageProps) {
                           />
                         ))
                       ) : (
-                        <div className="rounded-2xl bg-ceramic/78 backdrop-blur-xl border border-ceramic/75 ring-1 ring-navy/10 shadow-ceramic p-7 flex flex-col justify-center space-y-3">
+                        <div className="rounded-2xl bg-ceramic/86 backdrop-blur-md border border-ceramic/80 ring-1 ring-navy/10 shadow-ceramic p-7 flex flex-col justify-center space-y-3">
                           <StudioLightIcon name="Smartphone" accent="blue" size="md" />
                           <h3 className="font-display text-lg font-bold text-navy">
                             Clean Direct Releases
@@ -673,6 +676,7 @@ export default function HomePage({ data }: HomePageProps) {
         );
 
       case "quote_builder":
+      case "quote_studio" as HomeSectionConfig["id"]:
         return (
           <section id="quote-builder" className="py-14 sm:py-22">
             <div className="site-container grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
@@ -728,7 +732,7 @@ export default function HomePage({ data }: HomePageProps) {
               <div className="lg:col-span-7">
                 <form
                   onSubmit={handleQuoteSubmit}
-                  className="rounded-3xl bg-ceramic/82 backdrop-blur-xl border border-ceramic/80 ring-1 ring-navy/10 shadow-ceramicLg p-6 sm:p-8 space-y-5"
+                  className="rounded-3xl bg-ceramic/86 backdrop-blur-md border border-ceramic/80 ring-1 ring-navy/10 shadow-ceramicLg p-6 sm:p-8 space-y-5"
                 >
                   <div>
                     <h3 className="font-display text-2xl font-extrabold text-navy">
@@ -794,6 +798,35 @@ export default function HomePage({ data }: HomePageProps) {
                       })}
                     </div>
                   </div>
+
+                  {/* Optional Row 3: Selectable Scope / Budget Tier Chips */}
+                  {quote_builder.budgetChips && quote_builder.budgetChips.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-steel">
+                        Project Tier
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {quote_builder.budgetChips.map((chip) => {
+                          const active = selectedBudget === chip;
+                          return (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => setSelectedBudget(chip)}
+                              aria-pressed={active}
+                              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                                active
+                                  ? "border-royal bg-royal-soft text-royal ring-2 ring-royal/30"
+                                  : "border-hairline bg-ceramic/90 text-navy hover:border-royal/40"
+                              }`}
+                            >
+                              {chip}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {quoteSuccess && (
                     <div className="flex items-start gap-2.5 rounded-xl border border-emeraldTag/25 bg-emeraldTag-soft p-3.5 text-sm font-medium text-emeraldTag">

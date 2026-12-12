@@ -38,10 +38,10 @@ export default function Navbar({ profile, navigation }: NavbarProps) {
     [sortedLinks]
   );
 
-  const mobileDockLinks = useMemo(
-    () => sortedLinks.filter((l) => l.showInMobileDock).slice(0, 5),
-    [sortedLinks]
-  );
+  const mobileDockLinks = useMemo(() => {
+    const explicit = sortedLinks.filter((l) => l.showInMobileDock);
+    return (explicit.length > 0 ? explicit : sortedLinks).slice(0, 5);
+  }, [sortedLinks]);
 
   const isRouteActive = (href: string) => {
     if (href === "/") return router.pathname === "/";
@@ -131,7 +131,7 @@ export default function Navbar({ profile, navigation }: NavbarProps) {
       {/* Mobile Liquid-Glass Slide-Over Drawer */}
       <AnimatePresence>
         {drawerOpen && (
-          <div className="fixed inset-0 z-50 md:hidden">
+          <div className="fixed inset-0 z-[60] md:hidden">
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -146,7 +146,7 @@ export default function Navbar({ profile, navigation }: NavbarProps) {
               exit={{ x: "100%" }}
               transition={{ type: "spring", stiffness: 340, damping: 34 }}
               aria-label="Mobile Studio Menu"
-              className="fixed inset-y-0 right-0 flex w-full max-w-[320px] flex-col justify-between border-l border-hairline bg-ceramic/95 p-6 backdrop-blur-xl shadow-ceramicLg overflow-y-auto"
+              className="fixed inset-y-0 right-0 flex w-full max-w-[320px] flex-col justify-between border-l border-hairline bg-ceramic/95 p-6 backdrop-blur-md shadow-ceramicLg overflow-y-auto"
             >
               <div className="space-y-6">
                 <div className="flex items-center justify-between border-b border-hairline pb-4">
@@ -260,7 +260,7 @@ export default function Navbar({ profile, navigation }: NavbarProps) {
       {mobileDockLinks.length > 0 && (
         <nav
           aria-label="Mobile Bottom Navigation"
-          className="fixed bottom-0 inset-x-0 z-40 md:hidden border-t ac-frosted-bar pb-[env(safe-area-inset-bottom)]"
+          className="fixed bottom-0 inset-x-0 z-50 md:hidden border-t ac-frosted-bar pb-[env(safe-area-inset-bottom)]"
         >
           <div
             style={{

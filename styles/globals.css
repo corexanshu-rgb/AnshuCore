@@ -49,7 +49,6 @@ body {
     radial-gradient(58% 46% at 86% 10%, rgba(235, 241, 250, 0.96) 0%, rgba(241, 238, 232, 0) 100%),
     radial-gradient(64% 48% at 48% 46%, rgba(239, 235, 227, 0.92) 0%, rgba(241, 238, 232, 0) 100%),
     radial-gradient(68% 50% at 50% 92%, rgba(237, 231, 220, 0.92) 0%, rgba(241, 238, 232, 0) 100%);
-  background-attachment: fixed;
 }
 
 h1,
@@ -87,9 +86,9 @@ h6 {
 
 /* Tactile Liquid-Glass & Satin Ceramic Card */
 .ac-glass {
-  background-color: var(--ac-glass);
-  backdrop-filter: blur(20px) saturate(135%);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  background-color: rgba(250, 248, 244, 0.86);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
   border: 1px solid var(--ac-border-outer);
   box-shadow:
     inset 0 1px 0 var(--ac-border-specular),
@@ -108,9 +107,9 @@ h6 {
 
 /* Floating Desktop Glass Navbar Shell */
 .ac-nav-floating {
-  background-color: rgba(250, 248, 244, 0.78);
-  backdrop-filter: blur(22px) saturate(140%);
-  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  background-color: rgba(250, 248, 244, 0.86);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
   border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
@@ -127,10 +126,19 @@ h6 {
 }
 
 .ac-frosted-bar {
-  background-color: rgba(250, 248, 244, 0.84);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  background-color: rgba(250, 248, 244, 0.88);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
   border-color: rgba(23, 37, 59, 0.09);
+}
+
+@media (max-width: 767px) {
+  .ac-glass,
+  .ac-nav-floating,
+  .ac-frosted-bar {
+    backdrop-filter: blur(8px) saturate(120%);
+    -webkit-backdrop-filter: blur(8px) saturate(120%);
+  }
 }
 
 .ac-grid-hairline {

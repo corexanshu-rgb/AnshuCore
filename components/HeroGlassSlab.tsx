@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import Image from "next/image";
 import { useRouter } from "next/router";
 import {
@@ -11,6 +11,7 @@ import {
 } from "framer-motion";
 import { ArrowUpRight, CheckCircle2, Smartphone } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
+import { extractDisplayDomain, normalizePreviewUrl } from "@/lib/url";
 
 export interface HeroGlassSlabProps {
   desktopPreviewUrl?: string;
@@ -22,43 +23,22 @@ export interface HeroGlassSlabProps {
   enabled?: boolean;
 }
 
-function SmartCornerIcon({
-  basePath,
-  className,
-}: {
-  basePath: string;
-  className: string;
-}) {
-  const [extIdx, setExtIdx] = useState(0);
-  const candidates = [`${basePath}.webp`, `${basePath}.png`];
-  if (extIdx >= candidates.length) return null;
-
-  return (
-    <img
-      src={candidates[extIdx]}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      onError={() => setExtIdx((i) => i + 1)}
-      className={className}
-    />
-  );
-}
-
 function buildEmbedSafeUrl(rawUrl: string): string {
-  const trimmed = (rawUrl || "").trim();
-  if (!trimmed) return "";
+  const normalized = normalizePreviewUrl(rawUrl);
+  if (!normalized) return "";
 
-  const isRelative = trimmed.startsWith("/");
-  const isHttp = /^https?:\/\//i.test(trimmed);
-  if (!isRelative && !isHttp) return "";
+  const isRelative = normalized.startsWith("/");
 
   try {
     const base =
-      typeof window !== "undefined" ? window.location.origin : "https://anshucore.in";
-    const parsed = new URL(trimmed, base);
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://anshucore.in";
+    const parsed = new URL(normalized, base);
     const currentHost =
-      typeof window !== "undefined" ? window.location.hostname : "anshucore.in";
+      typeof window !== "undefined"
+        ? window.location.hostname
+        : "anshucore.in";
 
     const isSelfOrigin =
       isRelative ||
@@ -68,17 +48,12 @@ function buildEmbedSafeUrl(rawUrl: string): string {
     if (isSelfOrigin) {
       parsed.searchParams.set("preview_embed", "1");
     }
-    return isRelative ? `${parsed.pathname}${parsed.search}` : parsed.toString();
+    return isRelative
+      ? `${parsed.pathname}${parsed.search}`
+      : parsed.toString();
   } catch {
-    return trimmed;
+    return normalized;
   }
-}
-
-function extractDisplayDomain(rawUrl: string, fallback = "anshucore.in"): string {
-  const trimmed = (rawUrl || "").trim();
-  if (!trimmed) return fallback;
-  if (trimmed.startsWith("/")) return fallback;
-  return trimmed.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") || fallback;
 }
 
 function HighCraftDesktopShowcase({
@@ -127,7 +102,7 @@ function HighCraftDesktopShowcase({
       </div>
 
       <div className="grid grid-cols-12 gap-3 items-stretch my-auto py-2">
-        <div className="col-span-7 rounded-2xl border border-hairline bg-ceramic/95 p-3.5 sm:p-4 shadow-ceramic flex flex-col justify-between">
+        <div className="col-span-7 rounded-2xl border border-hairline bg-ceramic/95 p-3 sm:p-4 shadow-ceramic flex flex-col justify-between">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-royal">
               Production Web Stack
@@ -147,7 +122,7 @@ function HighCraftDesktopShowcase({
           </div>
         </div>
 
-        <div className="col-span-5 rounded-2xl border border-hairline bg-mist/90 p-3.5 flex flex-col justify-between">
+        <div className="col-span-5 rounded-2xl border border-hairline bg-mist/90 p-3 flex flex-col justify-between">
           <p className="text-[10px] font-bold uppercase tracking-wider text-navy">
             Core Stack
           </p>
@@ -212,8 +187,8 @@ function HighCraftMobileShowcase({
   }
 
   return (
-    <div className="h-full w-full bg-porcelain p-2.5 flex flex-col justify-between">
-      <div className="flex items-center justify-between pt-2">
+    <div className="h-full w-full bg-porcelain p-2.5 pt-6 flex flex-col justify-between">
+      <div className="flex items-center justify-between pt-1">
         <span className="inline-flex items-center gap-1 text-[9px] font-extrabold text-navy">
           <BrandLogo size={14} />
           {brandName}
@@ -244,9 +219,75 @@ function HighCraftMobileShowcase({
   );
 }
 
+function ScaledViewportScreen({
+  viewportRef,
+  viewportClassName,
+  viewportStyle,
+  targetWidth,
+  targetHeight,
+  scale,
+  iframeSrc,
+  iframeLoaded,
+  iframeFailed,
+  onLoad,
+  onError,
+  title,
+  fallback,
+}: {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  viewportClassName: string;
+  viewportStyle?: CSSProperties;
+  targetWidth: number;
+  targetHeight: number;
+  scale: number;
+  iframeSrc: string;
+  iframeLoaded: boolean;
+  iframeFailed: boolean;
+  onLoad: () => void;
+  onError: () => void;
+  title: string;
+  fallback: ReactNode;
+}) {
+  return (
+    <div ref={viewportRef} style={viewportStyle} className={viewportClassName}>
+      <div
+        className={`absolute inset-0 transition-opacity duration-300 ${
+          iframeSrc && iframeLoaded && !iframeFailed
+            ? "opacity-0 pointer-events-none"
+            : "opacity-100"
+        }`}
+      >
+        {fallback}
+      </div>
+
+      {iframeSrc && !iframeFailed && (
+        <iframe
+          src={iframeSrc}
+          title={title}
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          referrerPolicy="no-referrer-when-downgrade"
+          onLoad={onLoad}
+          onError={onError}
+          style={{
+            width: `${targetWidth}px`,
+            height: `${targetHeight}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+          className={`pointer-events-none absolute top-0 left-0 border-0 transition-opacity duration-300 ${
+            iframeLoaded ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      )}
+    </div>
+  );
+}
+
 /**
- * Liquid-Glass Live Website Showcase (Desktop 1280px CSS-Scaled Browser Frame +
- * Overlapping Android 390px Mobile Frame + Floating Studio Light Edge Icons).
+ * Liquid-Glass Live Website Showcase
+ * - Real /icons-3d/glass-browser-frame.webp (1280x800 CSS-scaled Desktop screen inside bezel cutout)
+ * - Overlapping /icons-3d/iphone-frame.webp (390x844 CSS-scaled Mobile screen inside Dynamic Island cutout)
+ * - Clean outer tilt wrappers (never colliding with Framer Motion inline transforms)
  */
 export default function HeroGlassSlab({
   desktopPreviewUrl = "",
@@ -264,33 +305,50 @@ export default function HeroGlassSlab({
   const desktopViewportRef = useRef<HTMLDivElement | null>(null);
   const phoneViewportRef = useRef<HTMLDivElement | null>(null);
 
-  const [desktopScale, setDesktopScale] = useState(0.36);
-  const [phoneScale, setPhoneScale] = useState(0.34);
+  const [desktopScale, setDesktopScale] = useState(0.32);
+  const [phoneScale, setPhoneScale] = useState(0.24);
   const [desktopLoaded, setDesktopLoaded] = useState(false);
   const [desktopFailed, setDesktopFailed] = useState(false);
   const [phoneLoaded, setPhoneLoaded] = useState(false);
   const [phoneFailed, setPhoneFailed] = useState(false);
+  const [browserFrameFailed, setBrowserFrameFailed] = useState(false);
+  const [phoneFrameFailed, setPhoneFrameFailed] = useState(false);
+  const [canHoverPointer, setCanHoverPointer] = useState(false);
 
   const prefersReducedMotion = Boolean(useReducedMotion());
   const motionEnabled = enabled && !prefersReducedMotion;
 
-  const effectiveDesktopRaw = (desktopPreviewUrl || "").trim();
-  const effectiveMobileRaw = (mobilePreviewUrl || "").trim() || effectiveDesktopRaw;
+  useEffect(() => {
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const update = () => setCanHoverPointer(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  const normalizedDesktopUrl = useMemo(
+    () => normalizePreviewUrl(desktopPreviewUrl),
+    [desktopPreviewUrl]
+  );
+  const normalizedMobileUrl = useMemo(
+    () => normalizePreviewUrl(mobilePreviewUrl) || normalizedDesktopUrl,
+    [mobilePreviewUrl, normalizedDesktopUrl]
+  );
 
   const desktopIframeSrc = useMemo(
     () =>
-      !isNestedEmbed && previewMode === "live" && effectiveDesktopRaw
-        ? buildEmbedSafeUrl(effectiveDesktopRaw)
+      !isNestedEmbed && previewMode === "live" && normalizedDesktopUrl
+        ? buildEmbedSafeUrl(normalizedDesktopUrl)
         : "",
-    [isNestedEmbed, previewMode, effectiveDesktopRaw]
+    [isNestedEmbed, previewMode, normalizedDesktopUrl]
   );
 
   const phoneIframeSrc = useMemo(
     () =>
-      !isNestedEmbed && previewMode === "live" && effectiveMobileRaw
-        ? buildEmbedSafeUrl(effectiveMobileRaw)
+      !isNestedEmbed && previewMode === "live" && normalizedMobileUrl
+        ? buildEmbedSafeUrl(normalizedMobileUrl)
         : "",
-    [isNestedEmbed, previewMode, effectiveMobileRaw]
+    [isNestedEmbed, previewMode, normalizedMobileUrl]
   );
 
   // Reset iframe states cleanly when URL changes
@@ -343,34 +401,49 @@ export default function HeroGlassSlab({
     }
 
     return () => observers.forEach((o) => o.disconnect());
-  }, []);
+  }, [browserFrameFailed, phoneFrameFailed]);
 
   const { scrollY } = useScroll();
   const scrollParallaxY = useTransform(
     scrollY,
     [0, 700],
-    [0, motionEnabled ? -26 : 0]
+    [0, motionEnabled ? -22 : 0]
   );
   const phoneParallaxY = useTransform(
     scrollY,
     [0, 700],
-    [0, motionEnabled ? -14 : 0]
+    [0, motionEnabled ? -12 : 0]
   );
 
   const rawPointerX = useMotionValue(0);
   const rawPointerY = useMotionValue(0);
 
   const rotateY = useSpring(
-    useTransform(rawPointerX, [-0.5, 0.5], motionEnabled ? [-7, 7] : [0, 0]),
-    { stiffness: 170, damping: 24, mass: 0.6 }
+    useTransform(
+      rawPointerX,
+      [-0.5, 0.5],
+      motionEnabled && canHoverPointer ? [-6, 6] : [0, 0]
+    ),
+    { stiffness: 160, damping: 24, mass: 0.6 }
   );
   const rotateX = useSpring(
-    useTransform(rawPointerY, [-0.5, 0.5], motionEnabled ? [5, -5] : [0, 0]),
-    { stiffness: 170, damping: 24, mass: 0.6 }
+    useTransform(
+      rawPointerY,
+      [-0.5, 0.5],
+      motionEnabled && canHoverPointer ? [4, -4] : [0, 0]
+    ),
+    { stiffness: 160, damping: 24, mass: 0.6 }
   );
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!motionEnabled || !stageRef.current) return;
+    if (
+      !motionEnabled ||
+      !canHoverPointer ||
+      e.pointerType === "touch" ||
+      !stageRef.current
+    ) {
+      return;
+    }
     const rect = stageRef.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     rawPointerX.set((e.clientX - rect.left) / rect.width - 0.5);
@@ -378,12 +451,31 @@ export default function HeroGlassSlab({
   };
 
   const handlePointerLeave = () => {
+    if (!canHoverPointer) return;
     rawPointerX.set(0);
     rawPointerY.set(0);
   };
 
-  const displayDomain = extractDisplayDomain(effectiveDesktopRaw, "anshucore.in");
-  const openLiveHref = effectiveDesktopRaw || "";
+  const displayDomain = extractDisplayDomain(
+    normalizedDesktopUrl,
+    "anshucore.in"
+  );
+  const openLiveHref = normalizedDesktopUrl;
+
+  const desktopFallback = (
+    <HighCraftDesktopShowcase
+      brandName={brandName}
+      headline={headline}
+      fallbackImage={previewFallbackImage}
+    />
+  );
+
+  const mobileFallback = (
+    <HighCraftMobileShowcase
+      brandName={brandName}
+      fallbackImage={previewFallbackImage}
+    />
+  );
 
   return (
     <div
@@ -391,183 +483,239 @@ export default function HeroGlassSlab({
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       style={{ perspective: 1150 }}
-      className="relative flex w-full items-center justify-center py-6 sm:py-8 overflow-visible"
+      className="relative flex w-full items-center justify-center py-4 sm:py-6 overflow-visible"
     >
       {/* Ambient Daylight Aura */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-8 inset-y-10 -z-10 rounded-full bg-gradient-to-tr from-mist/85 via-ceramic/65 to-sage/75 blur-2xl"
+        className="pointer-events-none absolute inset-x-8 inset-y-10 -z-10 rounded-full bg-gradient-to-tr from-mist/85 via-ceramic/65 to-sage/75 blur-xl"
       />
 
-      <motion.div
-        style={{
-          y: scrollParallaxY,
-          rotateX,
-          rotateY,
-          transformStyle: "preserve-3d",
-        }}
-        className="group relative w-full max-w-[510px] rotate-[3deg] sm:rotate-[4deg] md:rotate-[6deg] transition-transform duration-300"
-      >
-        {/* 3 Floating Studio Light / Crystal Bezel Icons Around Frame */}
+      {/* Outer Static Tilt Wrapper (separated from Framer Motion transforms so rotate never collides) */}
+      <div className="relative w-full max-w-[540px] rotate-[3deg] sm:rotate-[4deg]">
         <motion.div
-          animate={motionEnabled ? { y: [0, -7, 0], rotate: [-4, 4, -4] } : undefined}
-          transition={{ duration: 5.8, repeat: Infinity, ease: "easeInOut" }}
-          className="pointer-events-none absolute -top-5 -left-3 sm:-left-6 z-30 w-12 h-12 sm:w-14 sm:h-14"
+          style={
+            motionEnabled
+              ? {
+                  y: scrollParallaxY,
+                  rotateX,
+                  rotateY,
+                  transformStyle: "preserve-3d",
+                }
+              : undefined
+          }
+          className="group relative w-full will-change-transform"
         >
-          <SmartCornerIcon
-            basePath="/icons-3d/web-code"
-            className="h-full w-full object-contain drop-shadow-[0_12px_20px_rgba(23,37,59,0.16)]"
-          />
-        </motion.div>
-
-        <motion.div
-          animate={motionEnabled ? { y: [0, 8, 0], rotate: [4, -4, 4] } : undefined}
-          transition={{ duration: 6.4, repeat: Infinity, ease: "easeInOut" }}
-          className="pointer-events-none absolute -top-5 -right-2 sm:-right-5 z-30 w-12 h-12 sm:w-14 sm:h-14"
-        >
-          <SmartCornerIcon
-            basePath="/icons-3d/glass-cube"
-            className="h-full w-full object-contain drop-shadow-[0_12px_20px_rgba(23,37,59,0.16)]"
-          />
-        </motion.div>
-
-        <motion.div
-          animate={motionEnabled ? { y: [0, -6, 0], rotate: [-3, 5, -3] } : undefined}
-          transition={{ duration: 6.0, repeat: Infinity, ease: "easeInOut" }}
-          className="pointer-events-none absolute -bottom-5 -left-2 sm:-left-5 z-30 w-12 h-12 sm:w-14 sm:h-14"
-        >
-          <SmartCornerIcon
-            basePath="/icons-3d/apk-download"
-            className="h-full w-full object-contain drop-shadow-[0_12px_20px_rgba(23,37,59,0.16)]"
-          />
-        </motion.div>
-
-        {/* Main Tilted Frosted Crystal-Glass Desktop Browser Frame */}
-        <div className="rounded-[24px] bg-ceramic/78 backdrop-blur-xl border-[5px] border-ceramic/85 ring-1 ring-navy/10 shadow-[0_24px_60px_rgba(23,37,59,0.12)] overflow-hidden">
-          {/* Sleek Minimal Browser Top Chrome */}
-          <div className="flex items-center justify-between gap-2 border-b border-hairline bg-ceramic/85 px-4 py-2.5">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="h-2.5 w-2.5 rounded-full bg-crimsonTag/75" />
-              <span className="h-2.5 w-2.5 rounded-full bg-royal/75" />
-              <span className="h-2.5 w-2.5 rounded-full bg-emeraldTag/75" />
-            </div>
-
-            <div className="rounded-full border border-hairline bg-mist/75 px-3 py-0.5 text-[11px] font-semibold text-navy truncate max-w-[200px]">
-              {displayDomain}
-            </div>
-
-            {openLiveHref ? (
-              <a
-                href={openLiveHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-hairline bg-ceramic px-2.5 py-0.5 text-[10px] font-bold text-royal opacity-80 group-hover:opacity-100 hover:border-royal transition shrink-0"
-              >
-                Live Preview
-                <ArrowUpRight className="h-3 w-3" />
-              </a>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emeraldTag-soft px-2 py-0.5 text-[10px] font-bold text-emeraldTag shrink-0">
-                Ready
-              </span>
-            )}
+          {/* 2 Lightweight Crystal Bezel Corner Icons (safe inward offsets, no drop-shadow filter) */}
+          <div className="pointer-events-none absolute top-1 right-2 sm:-top-2 sm:right-0 z-30 w-11 h-11 md:w-14 md:h-14 select-none">
+            <Image
+              src="/icons-3d/glass-square.webp"
+              alt=""
+              aria-hidden="true"
+              width={56}
+              height={56}
+              sizes="56px"
+              draggable={false}
+              className="h-full w-full object-contain"
+            />
           </div>
 
-          {/* Responsive Scaled 1280x800 Viewport Container */}
-          <div
-            ref={desktopViewportRef}
-            className="relative aspect-[16/10] w-full overflow-hidden bg-porcelain"
-          >
-            {/* Smart High-Craft Fallback Always Rendered Cleanly Behind Live Iframe */}
-            <div
-              className={`absolute inset-0 transition-opacity duration-300 ${
-                desktopIframeSrc && desktopLoaded && !desktopFailed
-                  ? "opacity-0 pointer-events-none"
-                  : "opacity-100"
-              }`}
-            >
-              <HighCraftDesktopShowcase
-                brandName={brandName}
-                headline={headline}
-                fallbackImage={previewFallbackImage}
-              />
-            </div>
+          <div className="pointer-events-none absolute bottom-2 left-1 sm:bottom-1 sm:-left-2 z-30 w-11 h-11 md:w-14 md:h-14 select-none">
+            <Image
+              src="/icons-3d/glass-cube.webp"
+              alt=""
+              aria-hidden="true"
+              width={56}
+              height={56}
+              sizes="56px"
+              draggable={false}
+              className="h-full w-full object-contain"
+            />
+          </div>
 
-            {desktopIframeSrc && !desktopFailed && (
-              <iframe
-                src={desktopIframeSrc}
-                title={`${brandName} Desktop Live Website Preview`}
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-                referrerPolicy="no-referrer-when-downgrade"
+          {/* Real /icons-3d/glass-browser-frame.webp Showcase Container (4:3 natural aspect ratio) */}
+          {!browserFrameFailed ? (
+            <div className="relative w-full aspect-[2336/1752]">
+              <ScaledViewportScreen
+                viewportRef={desktopViewportRef}
+                viewportStyle={{
+                  top: "18.85%",
+                  bottom: "13.4%",
+                  left: "10.45%",
+                  right: "10.45%",
+                }}
+                viewportClassName="absolute z-10 overflow-hidden rounded-[8px] sm:rounded-[10px] bg-porcelain"
+                targetWidth={1280}
+                targetHeight={800}
+                scale={desktopScale}
+                iframeSrc={desktopIframeSrc}
+                iframeLoaded={desktopLoaded}
+                iframeFailed={desktopFailed}
                 onLoad={() => setDesktopLoaded(true)}
                 onError={() => setDesktopFailed(true)}
-                style={{
-                  width: "1280px",
-                  height: "800px",
-                  transform: `scale(${desktopScale})`,
-                  transformOrigin: "top left",
-                }}
-                className={`pointer-events-none absolute top-0 left-0 border-0 transition-opacity duration-300 ${
-                  desktopLoaded ? "opacity-100" : "opacity-0"
-                }`}
+                title={`${brandName} Desktop Live Website Preview`}
+                fallback={desktopFallback}
               />
-            )}
-          </div>
-        </div>
 
-        {/* Overlapping Android Mobile Phone Frame at Bottom-Right */}
-        <motion.div
-          style={{
-            y: phoneParallaxY,
-            transform: "translateZ(34px)",
-          }}
-          className="absolute -bottom-6 right-1 sm:-right-4 z-20 w-[134px] sm:w-[152px] -rotate-[5deg] rounded-[26px] border-[4px] border-[#1E2E4A]/90 bg-ceramic shadow-[0_20px_45px_rgba(23,37,59,0.18)] overflow-hidden"
-        >
-          {/* Subtle Top Speaker Pill */}
-          <div className="flex justify-center pt-2 pb-1 bg-ceramic">
-            <span className="h-1.5 w-10 rounded-full bg-[#1E2E4A]/25" />
-          </div>
+              {/* Glass Browser Hardware Overlay */}
+              <Image
+                src="/icons-3d/glass-browser-frame.webp"
+                alt=""
+                aria-hidden="true"
+                width={1000}
+                height={750}
+                sizes="(max-width: 640px) 100vw, 540px"
+                priority
+                draggable={false}
+                onError={() => setBrowserFrameFailed(true)}
+                className="pointer-events-none relative z-20 h-full w-full object-contain select-none"
+              />
 
-          {/* Scaled 390x844 Mobile Viewport Container */}
-          <div
-            ref={phoneViewportRef}
-            className="relative aspect-[390/760] w-full overflow-hidden bg-porcelain rounded-b-[20px]"
-          >
-            <div
-              className={`absolute inset-0 transition-opacity duration-300 ${
-                phoneIframeSrc && phoneLoaded && !phoneFailed
-                  ? "opacity-0 pointer-events-none"
-                  : "opacity-100"
-              }`}
-            >
-              <HighCraftMobileShowcase
-                brandName={brandName}
-                fallbackImage={previewFallbackImage}
+              {/* Crisp Address Bar Domain Pill + Live Preview Link Embedded in Top Glass Chrome */}
+              <div
+                style={{
+                  top: "10.2%",
+                  left: "36%",
+                  right: "10.5%",
+                }}
+                className="absolute z-30 flex items-center justify-end gap-1.5"
+              >
+                <span className="truncate max-w-[140px] sm:max-w-[190px] rounded-full border border-hairline bg-ceramic/92 px-2.5 py-0.5 text-[10px] font-semibold text-navy shadow-sm">
+                  {displayDomain}
+                </span>
+
+                {openLiveHref ? (
+                  <a
+                    href={openLiveHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 rounded-full border border-hairline bg-ceramic/95 px-2.5 py-0.5 text-[10px] font-bold text-royal shadow-sm hover:border-royal transition shrink-0"
+                  >
+                    Live Preview
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emeraldTag-soft px-2 py-0.5 text-[10px] font-bold text-emeraldTag shrink-0">
+                    Ready
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-[24px] bg-ceramic/86 backdrop-blur-md border-[5px] border-ceramic/90 ring-1 ring-navy/10 shadow-ceramicLg overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-hairline bg-ceramic/90 px-4 py-2.5">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="h-2.5 w-2.5 rounded-full bg-crimsonTag/75" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-royal/75" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emeraldTag/75" />
+                </div>
+                <div className="rounded-full border border-hairline bg-mist/75 px-3 py-0.5 text-[11px] font-semibold text-navy truncate max-w-[200px]">
+                  {displayDomain}
+                </div>
+                {openLiveHref ? (
+                  <a
+                    href={openLiveHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-hairline bg-ceramic px-2.5 py-0.5 text-[10px] font-bold text-royal hover:border-royal transition shrink-0"
+                  >
+                    Live Preview
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emeraldTag-soft px-2 py-0.5 text-[10px] font-bold text-emeraldTag shrink-0">
+                    Ready
+                  </span>
+                )}
+              </div>
+              <ScaledViewportScreen
+                viewportRef={desktopViewportRef}
+                viewportClassName="relative aspect-[16/10] w-full overflow-hidden bg-porcelain"
+                targetWidth={1280}
+                targetHeight={800}
+                scale={desktopScale}
+                iframeSrc={desktopIframeSrc}
+                iframeLoaded={desktopLoaded}
+                iframeFailed={desktopFailed}
+                onLoad={() => setDesktopLoaded(true)}
+                onError={() => setDesktopFailed(true)}
+                title={`${brandName} Desktop Live Website Preview`}
+                fallback={desktopFallback}
               />
             </div>
+          )}
 
-            {phoneIframeSrc && !phoneFailed && (
-              <iframe
-                src={phoneIframeSrc}
-                title={`${brandName} Mobile Live Website Preview`}
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-                referrerPolicy="no-referrer-when-downgrade"
-                onLoad={() => setPhoneLoaded(true)}
-                onError={() => setPhoneFailed(true)}
-                style={{
-                  width: "390px",
-                  height: "844px",
-                  transform: `scale(${phoneScale})`,
-                  transformOrigin: "top left",
-                }}
-                className={`pointer-events-none absolute top-0 left-0 border-0 transition-opacity duration-300 ${
-                  phoneLoaded ? "opacity-100" : "opacity-0"
-                }`}
-              />
-            )}
+          {/* Overlapping Real iPhone Dynamic Island Showcase at Bottom-Right (safe margins on <360px) */}
+          <div className="absolute -bottom-3 right-1 sm:-bottom-4 sm:-right-2 z-30 w-[112px] sm:w-[144px] md:w-[158px] -rotate-[4deg]">
+            <motion.div
+              style={motionEnabled ? { y: phoneParallaxY } : undefined}
+              className="relative w-full will-change-transform"
+            >
+              {!phoneFrameFailed ? (
+                <div className="relative w-full aspect-[1530/2720]">
+                  <div
+                    style={{
+                      top: "7.55%",
+                      bottom: "7.55%",
+                      left: "16.2%",
+                      right: "16.2%",
+                    }}
+                    className="absolute z-10 flex items-center justify-center overflow-hidden rounded-[14px] sm:rounded-[18px] bg-porcelain"
+                  >
+                    <ScaledViewportScreen
+                      viewportRef={phoneViewportRef}
+                      viewportClassName="relative w-full aspect-[390/844] overflow-hidden bg-porcelain"
+                      targetWidth={390}
+                      targetHeight={844}
+                      scale={phoneScale}
+                      iframeSrc={phoneIframeSrc}
+                      iframeLoaded={phoneLoaded}
+                      iframeFailed={phoneFailed}
+                      onLoad={() => setPhoneLoaded(true)}
+                      onError={() => setPhoneFailed(true)}
+                      title={`${brandName} Mobile Live Website Preview`}
+                      fallback={mobileFallback}
+                    />
+                  </div>
+
+                  <Image
+                    src="/icons-3d/iphone-frame.webp"
+                    alt=""
+                    aria-hidden="true"
+                    width={520}
+                    height={924}
+                    sizes="160px"
+                    priority
+                    draggable={false}
+                    onError={() => setPhoneFrameFailed(true)}
+                    className="pointer-events-none relative z-20 h-full w-full object-contain select-none"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-[24px] border-[4px] border-[#1E2E4A]/90 bg-ceramic shadow-ceramicLg overflow-hidden">
+                  <div className="flex justify-center pt-2 pb-1 bg-ceramic">
+                    <span className="h-2 w-9 rounded-full bg-[#1E2E4A]" />
+                  </div>
+                  <ScaledViewportScreen
+                    viewportRef={phoneViewportRef}
+                    viewportClassName="relative aspect-[390/844] w-full overflow-hidden bg-porcelain rounded-b-[20px]"
+                    targetWidth={390}
+                    targetHeight={844}
+                    scale={phoneScale}
+                    iframeSrc={phoneIframeSrc}
+                    iframeLoaded={phoneLoaded}
+                    iframeFailed={phoneFailed}
+                    onLoad={() => setPhoneLoaded(true)}
+                    onError={() => setPhoneFailed(true)}
+                    title={`${brandName} Mobile Live Website Preview`}
+                    fallback={mobileFallback}
+                  />
+                </div>
+              )}
+            </motion.div>
           </div>
         </motion.div>
-      </motion.div>
+      </div>
     </div>
   );
 }

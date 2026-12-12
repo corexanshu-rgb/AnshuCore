@@ -138,7 +138,7 @@ export default function WebsiteShowcaseCard({
                 {project.tech_stack.slice(0, 4).map((tech) => (
                   <span
                     key={tech}
-                    className="rounded-full border border-hairline bg-ceramic/78 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-ink"
+                    className="rounded-full border border-hairline bg-[#FAF8F4]/90 px-2.5 py-0.5 text-[11px] font-semibold text-ink"
                   >
                     {tech}
                   </span>

@@ -36,7 +36,7 @@ export default function Layout({
       <Seo seo={seo} profile={profile} {...seoOverrides} />
       {!isPreviewEmbed && <ScrollGlassBackdrop enabled={backdropEnabled} />}
       <Navbar profile={profile} navigation={navigation} />
-      <main className="relative z-10 flex-1 pb-28 md:pb-0 bg-transparent">
+      <main className="relative z-10 flex-1 bg-transparent">
         {children}
       </main>
       <Footer profile={profile} navigation={navigation} />

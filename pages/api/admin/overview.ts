@@ -39,6 +39,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           .gte("day", startIso),
       ]);
 
+    const queryError =
+      projectsRes.error ||
+      apksRes.error ||
+      enquiriesRes.error ||
+      reviewsRes.error ||
+      analyticsRes.error;
+
+    if (queryError) {
+      console.error("[api/admin/overview] supabase query error:", queryError.message);
+      return res.status(500).json({
+        success: false,
+        error: queryError.message || "Failed querying studio analytics.",
+      });
+    }
+
     const projectsList = projectsRes.data || [];
     const apksList = apksRes.data || [];
     const enquiriesList = enquiriesRes.data || [];

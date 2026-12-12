@@ -1,12 +1,24 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { createSupabaseAuthClient } from "../../../lib/supabase";
-import { getClientIp, setAdminSessionCookies } from "../../../lib/adminAuth";
+import {
+  getClientIp,
+  isAuthorizedAdmin,
+  isSameOriginMutation,
+  setAdminSessionCookies,
+} from "../../../lib/adminAuth";
 import { checkRateLimit, isValidEmail, sanitizeText } from "../../../lib/validation";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", ["POST"]);
     return res.status(405).json({ success: false, error: "Method Not Allowed" });
+  }
+
+  if (!isSameOriginMutation(req)) {
+    return res.status(403).json({
+      success: false,
+      error: "Forbidden. Cross-origin authentication blocked.",
+    });
   }
 
   const ip = getClientIp(req);
@@ -54,6 +66,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({
         success: false,
         error: "Invalid administrator email or password.",
+      });
+    }
+
+    if (!isAuthorizedAdmin(data.user)) {
+      return res.status(403).json({
+        success: false,
+        error: "Forbidden. This account is not authorized for studio admin access.",
       });
     }
 

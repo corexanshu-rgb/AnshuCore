@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "./supabase";
+import { normalizePreviewUrl } from "./url";
 import type {
   AboutSettings,
   ApkCategoriesSettings,
@@ -486,7 +487,49 @@ export function mergeSettingsRows(
     const val = row.value as Record<string, unknown>;
 
     switch (row.key) {
-      case "layout_config":
+      case "layout_config": {
+        const rawSections = Array.isArray(val.sections)
+          ? val.sections.filter(
+              (s): s is Record<string, unknown> =>
+                Boolean(s && typeof s === "object")
+            )
+          : [];
+
+        const seenIds = new Set<string>();
+        const normalizedSaved = rawSections
+          .map((s, idx) => {
+            const rawId = asString(s.id, "hero");
+            const canonicalId = (
+              rawId === "quote_studio" ? "quote_builder" : rawId
+            ) as LayoutConfigSettings["sections"][number]["id"];
+            return {
+              id: canonicalId,
+              label: asString(s.label, canonicalId || `Section ${idx + 1}`),
+              enabled: typeof s.enabled === "boolean" ? s.enabled : true,
+              order: typeof s.order === "number" ? s.order : idx + 1,
+              variant: asString(
+                s.variant,
+                "default"
+              ) as LayoutConfigSettings["sections"][number]["variant"],
+            };
+          })
+          .filter((sec) => {
+            if (seenIds.has(sec.id)) return false;
+            seenIds.add(sec.id);
+            return true;
+          });
+
+        const maxOrder = normalizedSaved.reduce(
+          (max, s) => Math.max(max, s.order),
+          0
+        );
+        const missingDefaults = DEFAULT_LAYOUT_CONFIG.sections
+          .filter((def) => !seenIds.has(def.id))
+          .map((def, i) => ({
+            ...def,
+            order: maxOrder + i + 1,
+          }));
+
         merged.layout_config = {
           hideEmptySections:
             typeof val.hideEmptySections === "boolean"
@@ -501,29 +544,14 @@ export function mergeSettingsRows(
               ? val.hero3dSlabEnabled
               : merged.layout_config.hero3dSlabEnabled,
           sections:
-            Array.isArray(val.sections) && val.sections.length > 0
-              ? val.sections
-                  .filter(
-                    (s): s is Record<string, unknown> =>
-                      Boolean(s && typeof s === "object")
-                  )
-                  .map((s, idx) => ({
-                    id: asString(
-                      s.id,
-                      "hero"
-                    ) as LayoutConfigSettings["sections"][number]["id"],
-                    label: asString(s.label, asString(s.id, `Section ${idx + 1}`)),
-                    enabled: typeof s.enabled === "boolean" ? s.enabled : true,
-                    order: typeof s.order === "number" ? s.order : idx + 1,
-                    variant: asString(
-                      s.variant,
-                      "default"
-                    ) as LayoutConfigSettings["sections"][number]["variant"],
-                  }))
+            normalizedSaved.length > 0
+              ? [...normalizedSaved, ...missingDefaults]
               : merged.layout_config.sections,
         };
         break;
-      case "navigation":
+      }
+      case "navigation": {
+        let enabledCounter = 0;
         merged.navigation = {
           ctaLabel: asString(val.ctaLabel, merged.navigation.ctaLabel),
           ctaHref: asString(val.ctaHref, merged.navigation.ctaHref),
@@ -533,27 +561,44 @@ export function mergeSettingsRows(
                   (l): l is Record<string, unknown> =>
                     Boolean(l && typeof l === "object")
                 )
-                .map((l, idx) => ({
-                  id: asString(l.id, `nav-${idx + 1}`),
-                  label: asString(l.label, "Link"),
-                  mobileLabel: asString(l.mobileLabel, ""),
-                  href: asString(l.href, "/"),
-                  icon: asString(
-                    l.icon,
-                    "Globe"
-                  ) as NavigationSettings["links"][number]["icon"],
-                  order: typeof l.order === "number" ? l.order : idx + 1,
-                  enabled: typeof l.enabled === "boolean" ? l.enabled : true,
-                  showInDesktopNav:
-                    typeof l.showInDesktopNav === "boolean"
-                      ? l.showInDesktopNav
-                      : true,
-                  showInMobileDock: Boolean(l.showInMobileDock),
-                }))
+                .map((l, idx) => {
+                  const enabled =
+                    typeof l.enabled === "boolean" ? l.enabled : true;
+                  const enabledRank = enabled ? enabledCounter++ : 99;
+                  return {
+                    id: asString(l.id, `nav-${idx + 1}`),
+                    label: asString(l.label, "Link"),
+                    mobileLabel: asString(l.mobileLabel, ""),
+                    href: asString(l.href, "/"),
+                    icon: asString(
+                      l.icon,
+                      "Globe"
+                    ) as NavigationSettings["links"][number]["icon"],
+                    order: typeof l.order === "number" ? l.order : idx + 1,
+                    enabled,
+                    showInDesktopNav:
+                      typeof l.showInDesktopNav === "boolean"
+                        ? l.showInDesktopNav
+                        : true,
+                    showInMobileDock:
+                      typeof l.showInMobileDock === "boolean"
+                        ? l.showInMobileDock
+                        : enabled && enabledRank < 5,
+                  };
+                })
             : merged.navigation.links,
         };
         break;
-      case "hero":
+      }
+      case "hero": {
+        const rawDesktop = asString(
+          val.desktopPreviewUrl,
+          merged.hero.desktopPreviewUrl
+        );
+        const rawMobile = asString(
+          val.mobilePreviewUrl,
+          merged.hero.mobilePreviewUrl
+        );
         merged.hero = {
           availabilityText: asString(val.availabilityText, merged.hero.availabilityText),
           showAvailabilityDot:
@@ -570,8 +615,8 @@ export function mergeSettingsRows(
           trustLine: asString(val.trustLine, merged.hero.trustLine),
           threeModeOneLabel: asString(val.threeModeOneLabel, merged.hero.threeModeOneLabel),
           threeModeTwoLabel: asString(val.threeModeTwoLabel, merged.hero.threeModeTwoLabel),
-          desktopPreviewUrl: asString(val.desktopPreviewUrl, merged.hero.desktopPreviewUrl),
-          mobilePreviewUrl: asString(val.mobilePreviewUrl, merged.hero.mobilePreviewUrl),
+          desktopPreviewUrl: rawDesktop ? normalizePreviewUrl(rawDesktop) || rawDesktop : "",
+          mobilePreviewUrl: rawMobile ? normalizePreviewUrl(rawMobile) || rawMobile : "",
           previewMode: val.previewMode === "image" ? "image" : "live",
           previewFallbackImage: asString(
             val.previewFallbackImage,
@@ -594,6 +639,7 @@ export function mergeSettingsRows(
           detailsLabel: asString(val.detailsLabel, merged.hero.detailsLabel),
         };
         break;
+      }
       case "services":
         merged.services = {
           items: Array.isArray(val.items)

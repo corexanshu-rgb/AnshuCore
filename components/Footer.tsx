@@ -35,12 +35,12 @@ export default function Footer({ profile, navigation }: FooterProps) {
   );
 
   return (
-    <footer className="relative z-10 border-t border-hairline bg-sand/55 backdrop-blur-md text-ink">
+    <footer className="relative z-10 border-t border-hairline bg-sand/90 text-ink pb-24 md:pb-0">
       <div className="site-container py-14 sm:py-16">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           {/* Left Column: 05 — STUDIO DETAILS & Founder/Contact */}
           <div className="md:col-span-6 space-y-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-steel">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#42526B]">
               05 — STUDIO DETAILS
             </p>
 
@@ -108,7 +108,7 @@ export default function Footer({ profile, navigation }: FooterProps) {
               )}
 
               {profile.workingHours && (
-                <li className="flex items-center gap-2 text-steel text-xs">
+                <li className="flex items-center gap-2 text-[#42526B] text-xs font-medium">
                   <Clock className="h-3.5 w-3.5 shrink-0" />
                   <span>{profile.workingHours}</span>
                 </li>
@@ -118,7 +118,7 @@ export default function Footer({ profile, navigation }: FooterProps) {
 
           {/* Middle Column: Navigation */}
           <div className="md:col-span-3 space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-steel">
+            <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#42526B]">
               Navigation
             </h2>
             <ul className="space-y-2.5 text-sm font-medium">
@@ -135,7 +135,7 @@ export default function Footer({ profile, navigation }: FooterProps) {
           {/* Right Column: Legal & Social */}
           <div className="md:col-span-3 space-y-5">
             <div className="space-y-3">
-              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-steel">
+              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#42526B]">
                 Legal &amp; Support
               </h2>
               <ul className="space-y-2.5 text-sm font-medium">
@@ -159,7 +159,7 @@ export default function Footer({ profile, navigation }: FooterProps) {
 
             {socialItems.length > 0 && (
               <div className="space-y-2.5">
-                <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-steel">
+                <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#42526B]">
                   Connect
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
@@ -180,7 +180,7 @@ export default function Footer({ profile, navigation }: FooterProps) {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-2 border-t border-hairline pt-6 text-xs text-steel sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-12 flex flex-col gap-2 border-t border-hairline pt-6 text-xs font-medium text-[#42526B] sm:flex-row sm:items-center sm:justify-between">
           <p>&copy; {year} {cleanCopyright}</p>
           <p>Warm Porcelain Spatial Studio &middot; Next.js &amp; Android</p>
         </div>

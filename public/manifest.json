@@ -4,7 +4,7 @@
   "description": "AnshuCore — Professional Software Development, Web & Android Apps",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
+  "background_color": "#F1EEE8",
   "theme_color": "#2563EB",
   "icons": [
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }

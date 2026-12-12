@@ -3,6 +3,7 @@ import { Save } from "lucide-react";
 import WebpImageUploader from "@/components/admin/WebpImageUploader";
 import type { NotifyFn } from "@/components/admin/adminTypes";
 import type { HeroSettings } from "@/lib/types";
+import { normalizePreviewUrl } from "@/lib/url";
 
 interface HeroCopyTabProps {
   initialValue: HeroSettings;
@@ -21,18 +22,28 @@ export default function HeroCopyTab({
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    const normalizedPayload: HeroSettings = {
+      ...form,
+      desktopPreviewUrl: form.desktopPreviewUrl.trim()
+        ? normalizePreviewUrl(form.desktopPreviewUrl) || form.desktopPreviewUrl.trim()
+        : "",
+      mobilePreviewUrl: form.mobilePreviewUrl.trim()
+        ? normalizePreviewUrl(form.mobilePreviewUrl) || form.mobilePreviewUrl.trim()
+        : "",
+    };
     try {
       const res = await fetch("/api/admin/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key: "hero", value: form }),
+        body: JSON.stringify({ key: "hero", value: normalizedPayload }),
       });
       const json = await res.json();
       if (!res.ok) {
         notify("error", json.error || "Failed saving Hero & copy.");
       } else {
-        onSaved(form);
-        notify("success", "Hero, headings & CTA button labels saved.");
+        setForm(normalizedPayload);
+        onSaved(normalizedPayload);
+        notify("success", "Hero, headings & live preview settings saved.");
       }
     } catch {
       notify("error", "Network error saving Hero copy.");
@@ -49,7 +60,7 @@ export default function HeroCopyTab({
             Hero Stage &amp; Homepage Copy
           </h2>
           <p className="text-xs sm:text-sm text-ink">
-            Edit every hero badge, H1 highlight, CTA link, 3D slab label, and homepage card button text.
+            Edit every hero badge, H1 highlight, CTA link, live preview URL, and homepage card button text.
           </p>
         </div>
         <button
@@ -174,40 +185,16 @@ export default function HeroCopyTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-navy">
-              Hero Trust Line
-            </label>
-            <input
-              type="text"
-              value={form.trustLine}
-              onChange={(e) => setForm({ ...form, trustLine: e.target.value })}
-              className="ac-input text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-navy">
-              3D Slab Mode 1 Label
-            </label>
-            <input
-              type="text"
-              value={form.threeModeOneLabel}
-              onChange={(e) => setForm({ ...form, threeModeOneLabel: e.target.value })}
-              className="ac-input text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-navy">
-              Showcase Tag 2 Label (Internal)
-            </label>
-            <input
-              type="text"
-              value={form.threeModeTwoLabel}
-              onChange={(e) => setForm({ ...form, threeModeTwoLabel: e.target.value })}
-              className="ac-input text-sm"
-            />
-          </div>
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-navy">
+            Hero Trust Line
+          </label>
+          <input
+            type="text"
+            value={form.trustLine}
+            onChange={(e) => setForm({ ...form, trustLine: e.target.value })}
+            className="ac-input text-sm"
+          />
         </div>
 
         {/* HERO LIVE PREVIEW (DESKTOP + MOBILE FRAMES) */}

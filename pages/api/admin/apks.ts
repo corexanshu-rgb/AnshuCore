@@ -51,8 +51,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       admin.from("apk_sources").select("*"),
     ]);
 
-    if (apksRes.error) {
-      return res.status(500).json({ success: false, error: apksRes.error.message });
+    if (apksRes.error || sourcesRes.error) {
+      return res.status(500).json({
+        success: false,
+        error:
+          apksRes.error?.message ||
+          sourcesRes.error?.message ||
+          "Failed loading APK records.",
+      });
     }
 
     const sourceMap = new Map<
@@ -185,7 +191,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       previousSlug = existing?.slug || "";
 
       if (isFeatured) {
-        await admin.from("apks").update({ is_featured: false }).neq("id", id);
+        const { error: clearFeatErr } = await admin
+          .from("apks")
+          .update({ is_featured: false })
+          .neq("id", id);
+        if (clearFeatErr) {
+          return res.status(500).json({
+            success: false,
+            error: clearFeatErr.message || "Failed updating featured APK state.",
+          });
+        }
       }
 
       const { data, error } = await admin
@@ -204,7 +219,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       savedApk = data;
     } else {
       if (isFeatured) {
-        await admin.from("apks").update({ is_featured: false }).neq("slug", slug);
+        const { error: clearFeatErr } = await admin
+          .from("apks")
+          .update({ is_featured: false })
+          .neq("slug", slug);
+        if (clearFeatErr) {
+          return res.status(500).json({
+            success: false,
+            error: clearFeatErr.message || "Failed updating featured APK state.",
+          });
+        }
       }
 
       const { data, error } = await admin

@@ -57,7 +57,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ success: true, ignored: "unconfigured" });
     }
 
-    await admin.rpc("increment_page_view", { target_path: cleanPath });
+    const { error: rpcError } = await admin.rpc("increment_page_view", {
+      target_path: cleanPath,
+    });
+    if (rpcError) {
+      console.error("[api/analytics/track] rpc error:", rpcError.message);
+      return res.status(500).json({ success: false, error: "Analytics tracking failed." });
+    }
     return res.status(200).json({ success: true });
   } catch (err) {
     console.error("[api/analytics/track] error:", err);

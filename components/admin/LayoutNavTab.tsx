@@ -115,7 +115,7 @@ export default function LayoutNavTab({
               Homepage Layout, Order &amp; 3D Control
             </h2>
             <p className="text-xs sm:text-sm text-ink">
-              Decide exactly which homepage block goes first, toggle sections ON/OFF, pick layout variants, and control 3D Three.js engines.
+              Decide exactly which homepage block goes first, toggle sections ON/OFF, pick layout variants, and control Background Glass Ribbon &amp; Hero Live Preview.
             </p>
           </div>
           <button

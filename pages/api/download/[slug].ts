@@ -18,7 +18,7 @@ async function resolvePrivateReleaseBinaryUrl(repo: string): Promise<string | nu
 
   const releaseRes = await fetch(
     `https://api.github.com/repos/${cleanRepo}/releases/latest`,
-    { headers: baseHeaders }
+    { headers: baseHeaders, signal: AbortSignal.timeout(10000) }
   );
   if (!releaseRes.ok) return null;
 
@@ -44,6 +44,7 @@ async function resolvePrivateReleaseBinaryUrl(repo: string): Promise<string | nu
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       redirect: "manual",
+      signal: AbortSignal.timeout(10000),
     }
   );
 
@@ -120,7 +121,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
 
-    await admin.rpc("increment_apk_download", { target_slug: slug });
+    const { error: rpcErr } = await admin.rpc("increment_apk_download", {
+      target_slug: slug,
+    });
+    if (rpcErr) {
+      console.error("[api/download] increment_apk_download error:", rpcErr.message);
+    }
 
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     return res.redirect(302, resolvedUrl);

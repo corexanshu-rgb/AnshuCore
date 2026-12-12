@@ -24,7 +24,7 @@ export default function AppCard({
   // Compact horizontal ceramic-glass row matching d.png right-hand APK Vault column
   if (compact) {
     return (
-      <article className="rounded-2xl bg-ceramic/78 backdrop-blur-xl border border-ceramic/75 ring-1 ring-navy/10 shadow-ceramic px-5 py-4 flex items-center justify-between gap-4 transition hover:-translate-y-0.5 hover:shadow-ceramicLg">
+      <article className="rounded-2xl bg-ceramic/86 backdrop-blur-md border border-ceramic/80 ring-1 ring-navy/10 shadow-ceramic px-5 py-4 flex items-center justify-between gap-4 transition hover:-translate-y-0.5 hover:shadow-ceramicLg">
         <div className="flex items-center gap-3.5 min-w-0">
           <Link href={`/apps/${app.slug}`} className="shrink-0">
             <AppIcon
